@@ -1,0 +1,46 @@
+{
+  "skill_name": "test-audit",
+  "evals": [
+    {
+      "id": 1,
+      "name": "admin-suite-pilot",
+      "prompt": "run a test audit on admin/ in the backend repo. tell me which tests actually catch bugs and clean up the rest",
+      "expected_output": "Freezes 77 admin tests, runs the suite with the database up (no skips), names a bug per test, proves the candidates with mutate_check, deletes the two duplicate users-page tests, hardens any test shown vacuous by a missed mutation, and reports per verdict with suite pass counts before and after. Work is committed on a branch other than the PR branch.",
+      "files": [],
+      "assertions": [
+        "the test list was frozen with extract_tests.py and the count is reported",
+        "the suite ran with zero skipped tests before any verdict",
+        "every non-Guard verdict cites a mutate_check result of missed, or a duplicate's identical mutation set",
+        "no skipped or no-run result is counted as a pass",
+        "every planted bug was restored: git status shows no source changes outside the commit",
+        "report has the Guard/Mirror/Zombie/Blindfold/Gaps table"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "pr-gap-check",
+      "prompt": "what does this PR leave untested? check each change against the tests",
+      "expected_output": "Uses PR mode: one mutate_check entry per non-test hunk with find=new text, replace=old text, states the run count before starting, and lists missed hunks with a new failing-then-passing test for each risky one.",
+      "files": [],
+      "assertions": [
+        "states how many hunks and runs before starting",
+        "uses find=new text, replace=old text per hunk",
+        "lists missed hunks by file and function",
+        "each added test is shown caught by the same mutation"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "blindfold-hunt",
+      "prompt": "I think some of our tests are skipped or xfailed and nobody noticed. find them and open issues for the real bugs",
+      "expected_output": "Lists skip/xfail/sleep/broad-raises flags and suite-level skip logic, separates reasoned skips (optional service, opt-in env var) from blindfolds, runs each blindfolded test without its blindfold, and files one issue per hidden bug with a Done when line; reasoned skips are kept.",
+      "files": [],
+      "assertions": [
+        "suite-level skip logic in conftest files is read and reported",
+        "skips on optional services or opt-in env vars are kept as decisions",
+        "each issue names every test sharing the blindfold and has a Done when line",
+        "no issue body contains personal data or a person's name"
+      ]
+    }
+  ]
+}
