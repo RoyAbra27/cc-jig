@@ -14,8 +14,11 @@ Each distinct (cwd, cmd) first runs once unmutated. Results per entry:
   caught    the planted bug failed at least one test (the test is a Guard for it)
   missed    tests ran and all passed with the bug in place
   no-run    nothing ran: everything skipped or no test collected (database down, wrong node id)
+  crashed   no assertion failed, only setup/collection errors (a migration that no longer applies, an
+            import error): the mutation broke the harness, not the behavior; write a subtler one
   baseline  the tests already fail or skip without the bug, so this entry proves nothing
-Only `caught` and `missed` are evidence.
+Only `caught` and `missed` are evidence. pytest only: a planted bug that raises inside a test body
+counts as a failure, so read the `caught` rows of tests with no assert (they pass on "no exception").
 
 Safety: a file with uncommitted changes is refused, the original bytes are written back in a
 finally block and compared, and on a hard kill `git checkout -- <file>` restores it.
@@ -30,10 +33,16 @@ def run(cwd, cmd, runner, timeout):
     extra = ["--junitxml", rep, "-p", "no:cacheprovider", "-q"] if runner == "pytest" else \
         ["--reporter=json", f"--outputFile={rep}"]
     exe = shutil.which(cmd[0]) or cmd[0]
+    # A same-size mutation written within the source's mtime granularity can load stale bytecode, so every run
+    # gets an empty pycache.
+    cache = tempfile.mkdtemp(prefix="mutpyc-")
     try:
-        p = subprocess.run([exe, *cmd[1:], *extra], cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run([exe, *cmd[1:], *extra], cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                           env={**os.environ, "PYTHONPYCACHEPREFIX": cache})
     except subprocess.TimeoutExpired:
         return {"ran": 0, "failed": 0, "skipped": 0, "error": "timeout"}
+    finally:
+        shutil.rmtree(cache, ignore_errors=True)
     if not os.path.exists(rep):
         return {"ran": 0, "failed": 0, "skipped": 0, "error": (p.stdout + p.stderr)[-400:]}
     try:
@@ -41,15 +50,16 @@ def run(cwd, cmd, runner, timeout):
             root = ET.parse(rep).getroot()
             suites = [root] if root.tag == "testsuite" else list(root)
             tot = sum(int(s.get("tests", 0)) for s in suites)
-            bad = sum(int(s.get("failures", 0)) + int(s.get("errors", 0)) for s in suites)
+            bad = sum(int(s.get("failures", 0)) for s in suites)
+            err = sum(int(s.get("errors", 0)) for s in suites)
             skp = sum(int(s.get("skipped", 0)) for s in suites)
         else:
             d = json.load(open(rep, encoding="utf-8"))
-            tot, bad = d["numTotalTests"], d["numFailedTests"]
+            tot, bad, err = d["numTotalTests"], d["numFailedTests"], d.get("numRuntimeErrorTestSuites", 0)
             skp = d.get("numPendingTests", 0) + d.get("numTodoTests", 0)
     finally:
         os.remove(rep)
-    return {"ran": tot - skp, "failed": bad, "skipped": skp}
+    return {"ran": tot - skp, "failed": bad, "errors": err, "skipped": skp}
 
 
 def main():
@@ -75,7 +85,7 @@ def main():
                 if key not in baselines:
                     baselines[key] = run(e["cwd"], e["cmd"], e["runner"], a.timeout)
                 b = baselines[key]
-                if b["ran"] == 0 or b["failed"]:
+                if b["ran"] == 0 or b["failed"] or b.get("errors"):
                     res.update(result="baseline", baseline=b)
                 else:
                     try:
@@ -85,7 +95,8 @@ def main():
                         open(e["file"], "wb").write(raw)
                         assert open(e["file"], "rb").read() == raw, f"RESTORE FAILED: git checkout -- {e['file']}"
                     res.update(r)
-                    res["result"] = "no-run" if r["ran"] == 0 else ("caught" if r["failed"] else "missed")
+                    res["result"] = ("no-run" if r["ran"] == 0 else "caught" if r["failed"] else
+                                     "crashed" if r.get("errors") else "missed")
         line = json.dumps(res)
         print(line, flush=True)
         if out:

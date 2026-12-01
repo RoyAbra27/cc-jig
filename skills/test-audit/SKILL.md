@@ -39,9 +39,10 @@ Turn each named bug into a mutation and run it:
 python ~/.claude/skills/test-audit/scripts/mutate_check.py <scratch-dir>/mutations.json --out <scratch-dir>/results.jsonl
 ```
 
-Entries are `{"id", "file", "find", "replace", "cwd", "cmd", "runner"}`, with `cmd` running only the test(s) under judgment (a pytest node id, a vitest file plus `-t name`). It runs each command unmutated first, plants the bug, runs, and always restores the file (a dirty file is refused). Results: `caught`, `missed`, `no-run`, `baseline`.
+Entries are `{"id", "file", "find", "replace", "cwd", "cmd", "runner"}`, with `cmd` running only the test(s) under judgment (a pytest node id, a vitest file plus `-t name`). It runs each command unmutated first, plants the bug, runs, and always restores the file (a dirty file is refused). Results: `caught`, `missed`, `crashed`, `no-run`, `baseline`.
 
-- `no-run` and `baseline` are not evidence. A test that skipped did not pass. Fix the environment or mark the verdict unproven; never count a skip as a pass.
+- `crashed` (only setup errors, e.g. a mutated migration that no longer applies), `no-run` and `baseline` are not evidence.
+- A sleep that orders two actors (a request and a lock holder) is a Blindfold when the late case still passes: the test then checks nothing on a slow run. Prove it by planting the race bug once with the sleep shortened to 0; replace the sleep with a wait on the observable state (`pg_stat_activity.wait_event_type = 'Lock'`, a log line, a callback). A test that skipped did not pass. Fix the environment or mark the verdict unproven; never count a skip as a pass.
 - Prove every Mirror, Zombie and Blindfold candidate. For Guards, mutate a sample (every test with a `mock` or `loose-assert` flag, plus a few per file); a clean read of the rest is enough.
 - A `missed` is about the mutation before it is about the test. Find the layer that actually enforces the behavior (a view wrapper, a setting, a constraint) and plant the bug there before calling the test weak; defence in depth often blocks a mutation one layer down.
 - Make the mutation the realistic bug, not a crash: flip a comparison, drop a filter, return early, skip a write. A mutation that raises at import proves nothing about the test.
