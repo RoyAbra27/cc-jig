@@ -176,3 +176,14 @@ Lanes adapted to a CLI tool driven by agents, with no HTTP server: untrusted-inp
 | privacy | 10 | 4 | 6 | 3 | 0 |
 | omissions | 12 | 6 | 7 | 2 | 0 |
 Notes: the most serious leak (test fixtures carrying the maintainer's real tracker rows) was invisible to a name-based sweep and only rated "medium confidence" by the lane, because lanes may not read the private data; the controller confirmed it by comparing fixtures to the private tracker without printing rows. When a lane suspects real data, plan a controller-side check against the private source. An ingest bug (a state cursor committed before the write, including on dry-run and timeout) was found independently by three lanes: for any new plugin or runner, ask "what does --dry-run persist?". Omissions again found the fresh-user dead ends (no path creates the first data file; defaults tuned to one person). Zero unique Important+ this run: data-path, deploy.
+
+## 2026-11-30 Project A, staff web console over sensitive personal data (11 commits, +2.7k)
+Lanes: api-surface (login, role scope, secrets in responses, headers), data-path (migration grants, append-only log, scoped analytics reads, outcome math), deploy (image, blueprint vs vendor docs, advisories), privacy (data map, developer scope, erasure vs append-only log), omissions. 47 raw -> 44 merged (21 FIX-CODE, 5 USER-DECISION, 11 FIX-DOCS, 5 DEFER, 2 DROP), 0 Critical, 8 Important.
+| Lane | Raw | Dup | Unique verified | Unique Important+ | Dropped |
+|---|---|---|---|---|---|
+| api-surface | 7 | 1 | 6 | 1 | 0 |
+| data-path | 8 | 0 | 8 | 3 | 1 |
+| deploy | 8 | 1 | 7 | 1 | 0 |
+| privacy | 10 | 2 | 8 | 0 | 0 |
+| omissions | 14 | 4 | 10 | 3 | 0 |
+Notes: data-path earned most (two outcome-correctness bugs where the new view counted records by a different rule than the existing daily report, and a restore path that could not recreate records created through the new UI). Omissions found the user-loop failures nobody else saw (test records counted in a headline metric; an ops page that highlighted every user in one status). The scoped re-review found one gap in a fix (a flood throttle that exempted the login path by URL prefix, so the login page itself stayed floodable): exempt by event, not by path. Privacy zero unique Important+ (first time). Fix wave ran unit by unit with no-file-change snapshots (`git add -A` + `git stash create`, pinned with update-ref) and replayed as one commit per unit after a single user review: works when the user reviews every commit.

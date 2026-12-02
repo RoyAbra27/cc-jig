@@ -11,6 +11,7 @@ Attacker and correctness view of every externally reachable entry point.
 - Every endpoint against the spec's API table and any client guide's state table; races between concurrent requests and background jobs on the same row (separate statements without a transaction or lock).
 - Presigned/object-store URLs: what is signed, key namespacing, TTL, overwrite of another tenant's object.
 - Framework idiom and DI/module structure.
+- Drive one real form POST in a browser against the running app (agent-browser). Framework test clients send no Origin or Referer, so CSRF origin checks and the referrer policy go untested by the suite (a `no-referrer` policy made browsers send `Origin: null` and every form 403'd behind a green suite).
 
 ## data-path (always, when the branch has jobs, queues, migrations or storage)
 - State machine of every queue/job: illegal states the schema allows, retries, caps, expiry, idempotency and crash safety between each step (DB commit vs object delete).
