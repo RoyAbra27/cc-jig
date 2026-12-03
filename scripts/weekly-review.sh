@@ -34,7 +34,7 @@ STATE_JSON="$CFG/.claude.json"; [ -f "$STATE_JSON" ] || STATE_JSON="$HOME/.claud
   { tail -n +2 scripts/trials.tsv; if [ -f local/trials.tsv ]; then cat local/trials.tsv; fi; } | while IFS=$'\t' read -r name since pat; do
     if [ "$pat" = "-" ]; then n="-"; else
       # ab-fixture- dirs are A/B harness runs, not real sessions
-      n=$(find projects -name '*.jsonl' -not -path '*/subagents/*' -not -path '*ab-fixture-*' -newermt "$since" -print0 2>/dev/null | xargs -0 -r grep -l -E -- "$pat" 2>/dev/null | wc -l)
+      n=$(find projects -name '*.jsonl' -not -path '*/subagents/*' -not -path '*ab-fixture-*' -newermt "$since" -print0 2>/dev/null | { xargs -0 -r grep -l -E -- "$pat" 2>/dev/null || true; } | wc -l)
     fi
     printf '%s\t%s\t%s\n' "$name" "$since" "$n"
   done
