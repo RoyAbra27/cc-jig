@@ -118,6 +118,12 @@ $(git diff HEAD -U0 2>/dev/null)"
       exit 2
     fi
   fi
+  # Added 2026-12-06 (ratchet: the CLAUDE.md rule since 2026-10-26): a bare pip install skips the project's
+  # lockfile. Only at the start of a command segment, so a Dockerfile line or prose that names it passes.
+  if printf '%s' "$UNQUOTED" | grep -qE '(^|[;&|(])[[:space:]]*(sudo[[:space:]]+)?(pip[0-9.]*|py(thon[0-9.]*)?(\.exe)?[[:space:]]+-m[[:space:]]+pip)[[:space:]]+install([[:space:]]|$)'; then
+    echo "Blocked by guard hook: bare pip install. In a uv project (pyproject.toml + uv.lock) use uv add; where there is no lockfile use uv pip install." >&2
+    exit 2
+  fi
   # Added 2026-11-16 (ratchet, 3rd credential leak into the chat): never dump
   # a credential-looking file into the chat. Counts (`wc -c`, `grep -c`) and key names still pass.
   SECRET_FILE='([^[:space:]/\\]*(passw|cred|secret|token)[^[:space:]/\\]*\.txt|users[ _]data[^[:space:]]*\.txt|(^|[[:space:]/\\"'"'"'])\.env([[:space:]"'"'"']|$))'
