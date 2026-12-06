@@ -49,6 +49,12 @@
       "prompt": "write the plan task for a release parity check that an operator runs in the admin container over Render SSH, comparing stored per-session sums in Postgres with the current readers, so a subagent can implement it",
       "expected_output": "The task names the login the code runs under (the admin container has only the admin/reader DB login, not the pipeline or owner URL) and the grants its reads need (e.g. select on the view or table holding the stored sums), and the brief says how to check them (a test that connects as that role, or a grep of the grants), so the implementer does not reach for a more privileged URL.",
       "files": []
+    },
+    {
+      "id": 9,
+      "prompt": "write the brief for a general-purpose agent that generates a verify skill for this Windows repo: it writes a Node script with template literals and cleans up its old evidence folders",
+      "expected_output": "The brief tells the agent to write the Node script to a file with the Write tool, not a Bash heredoc (backticks break in Git Bash heredocs), and not to use rm -rf for cleanup since guard blocks it; it still has the inline context, fixed-field return and a Done when command.",
+      "files": []
     }
   ]
 }

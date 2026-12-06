@@ -25,6 +25,7 @@ When a situation below applies, use the listed skill or agent and say so in one 
 | Architecture or flow diagram, ERD, sequence, or a one-page explainer to share | `archify` |
 | Redesign or improve a website, landing page or web dashboard, Android app UX/UI, or a new marketing page | `frontend-flow` (chains impeccable, unslop, the android skills, mobile MCP); not impeccable or unslop directly |
 | "Improve the architecture", find refactor/deepening opportunities across a repo | `/improve-codebase-architecture` (user-invoked) |
+| "Grill me", walk a design's open decisions one by one with a recommended answer each; recording domain terms or an ADR while designing | `grilling`; `domain-modeling` (both also called by improve-codebase-architecture) (added 2026-12-06) |
 | Steps only the user can do (cloud console, secrets, CI setup, cutover) | `wizard` to generate a guided bash script, instead of a long prose checklist |
 | About to say "done", "fixed", "passing" | superpowers:verification-before-completion: run the command, paste the output |
 | New or edited skill | `skill-creator:skill-creator` (not superpowers:writing-skills), with `evals/evals.json` alongside it |

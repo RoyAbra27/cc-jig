@@ -18,6 +18,8 @@ CATALOG=(
   "security-audit|Cloudflare's security review workflow|$sk cloudflare/security-audit-skill --skill security-audit ${T[*]}"
   "codebase-design|deep-module design vocabulary (mattpocock)|$sk mattpocock/skills --skill codebase-design ${T[*]}"
   "improve-codebase-architecture|find refactor opportunities (mattpocock)|$sk mattpocock/skills --skill improve-codebase-architecture ${T[*]}"
+  "grilling|walk a design decision tree with recommended answers (mattpocock)|$sk mattpocock/skills --skill grilling ${T[*]}"
+  "domain-modeling|GLOSSARY.md and ADRs while designing (mattpocock)|$sk mattpocock/skills --skill domain-modeling ${T[*]}"
   "to-tickets|plan to dependency-ordered tickets (mattpocock)|$sk mattpocock/skills --skill to-tickets ${T[*]}"
   "wizard|guided bash scripts for manual steps (mattpocock)|$sk mattpocock/skills --skill wizard ${T[*]}"
   "android-material3-design-system|Material 3 theming for Android|$sk krutikJain/android-agent-skills --skill android-material3-design-system ${T[*]}"
