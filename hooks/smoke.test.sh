@@ -43,6 +43,13 @@ mkdir "$SCH/reviews"
 [ "$(sc)" = 0 ] && { echo "FAIL session-context skips the review after a week"; FAIL=1; }
 rm -rf "$SCH"
 hook 0 lint-on-save.sh '{"tool_name":"Edit","tool_input":{"file_path":"/tmp/x.md"}}'
+# A prompt file edit in a config repo runs that repo's text checks and returns failures as context, exit 0
+LS=$(mktemp -d); mkdir -p "$LS/hooks" "$LS/scripts"
+cp "$DIR/text_check.py" "$DIR/guard.sh" "$LS/hooks/"; : > "$LS/.gitignore"; : > "$LS/README.md"; : > "$LS/scripts/install-skills.sh"
+head -c 20000 /dev/zero | tr '\0' 'a' > "$LS/CLAUDE.md"
+out=$(jq -n --arg f "$LS/CLAUDE.md" '{tool_name: "Edit", tool_input: {file_path: $f}}' | bash "$DIR/lint-on-save.sh"); rc=$?
+{ [ "$rc" -eq 0 ] && printf '%s' "$out" | jq -e '.hookSpecificOutput.additionalContext | test("CLAUDE_MD_MAX")' >/dev/null; } || { echo "FAIL lint-on-save did not report the text check (exit $rc): $out"; FAIL=1; }
+find "$LS" -type f -delete; find "$LS" -depth -type d -exec rmdir {} \;
 hook 0 session-context.sh '{"hook_event_name":"SessionStart","source":"startup"}'
 
 # settings.json: repo hooks run through bash (file mode is irrelevant), and every repo hook

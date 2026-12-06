@@ -62,6 +62,7 @@ jobs:
         working-directory: ${{ runner.temp }}/home/.claude
         run: |
           bash hooks/smoke.test.sh
+          bash hooks/text.test.sh
           bash hooks/guard.test.sh
           bash hooks/costly_loop.test.sh
           bash hooks/update.test.sh

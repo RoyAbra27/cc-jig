@@ -8,6 +8,22 @@ FILE=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null
 [ -z "$FILE" ] && exit 0
 [ -f "$FILE" ] || exit 0
 
+# Added 2026-12-06: a prompt file of a config repo was edited, so run that repo's text checks now and not
+# only in CI. Failures come back as context; this never blocks.
+F=$(printf '%s' "$FILE" | tr '\\' '/')
+case "$F" in
+  */CLAUDE.md|*/hooks/skill-router.md|*/skills/*/SKILL.md|*/agents/*.md)
+    D=$(dirname "$F")
+    PY=$(command -v python || command -v python3) || exit 0
+    for up in "$D" "$(dirname "$D")" "$(dirname "$(dirname "$D")")"; do
+      [ -f "$up/hooks/text_check.py" ] || continue
+      OUT=$("$PY" "$up/hooks/text_check.py" 2>/dev/null | grep '^FAIL' | head -8)
+      [ -n "$OUT" ] && jq -n --arg o "$OUT" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: ("hooks/text_check.py fails after this edit:\n" + $o)}}'
+      break
+    done
+    exit 0 ;;
+esac
+
 case "$FILE" in
   *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs) ;;
   *) exit 0 ;;
