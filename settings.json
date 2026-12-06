@@ -1,11 +1,15 @@
 {
   "cleanupPeriodDays": 90,
   "env": {
+    "PYTHONUTF8": "1",
     "EDITOR": "zed",
     "RTK_SUPPRESS_HOOK_WARNING": "1",
     "CLAUDE_CODE_SUBAGENT_EFFORT": "medium",
     "BASH_DEFAULT_TIMEOUT_MS": "90000",
     "BASH_MAX_TIMEOUT_MS": "90000"
+  },
+  "attribution": {
+    "commit": ""
   },
   "permissions": {
     "deny": [
@@ -259,10 +263,14 @@
       }
     }
   },
+  "spinnerTipsEnabled": false,
   "effortLevel": "medium",
   "modelSettings": {
     "claude-fable-5-2": {
       "effortLevel": "medium"
+    },
+    "claude-opus-5-5": {
+      "effortLevel": "high"
     }
   },
   "pluginConfigs": {
@@ -291,7 +299,8 @@
         "diagramColor": "#a9b6d6",
         "diagramTextColor": "#c6c3d3",
         "diffAddedColor": "#9cc4a0",
-        "diffRemovedColor": "#d6909b"
+        "diffRemovedColor": "#d6909b",
+        "latex": true
       }
     }
   },
@@ -323,9 +332,5 @@
       "**Org-specific CLIs**: `rtk` is a pure output filter with no side effects of its own; judge `rtk <cmd>` exactly as `<cmd>` run directly. `uv`/`uvx` are the Python package/runner tools; installs go through the project lockfile. `./gradlew` builds and tests are local; `adb install` to a connected device is routine, `adb uninstall` and `pm clear` delete participant data.",
       "**Sensitive data locations & audiences**: in addition to the default heuristic, treat any `.env*` file, Android keystores (`*.jks`, `*.keystore`), `google-services.json`, Render and Cloudflare API keys, and exported participant data as credential-bearing or personal; never print, commit, or transmit their contents."
     ]
-  },
-  "attribution": {
-    "commit": ""
-  },
-  "spinnerTipsEnabled": false
+  }
 }

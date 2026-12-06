@@ -37,6 +37,18 @@
       "prompt": "three builders are working in this checkout at once; builder A is done and its two files pass, commit them",
       "expected_output": "Commits only builder A's paths with `git commit -- <paths>` (not a plain commit of the index, which may hold other builders' staged files), checks `git show --stat HEAD` lists only those files, and does not use --amend to fix a failed commit",
       "files": []
+    },
+    {
+      "id": 7,
+      "prompt": "write the plan for adding hr_sum to is_session (new column, bump the parser version in metric_def and in the code) so subagents can run it with subagent-driven-development",
+      "expected_output": "Every task is headed `### Task N: <name>` (so SDD's task-brief script finds it); the metric_def parser_version bump and the PARSER_VERSION constant change are in the same task, not split across a migration task and a code task.",
+      "files": []
+    },
+    {
+      "id": 8,
+      "prompt": "write the plan task for a release parity check that an operator runs in the admin container over Render SSH, comparing stored per-session sums in Postgres with the current readers, so a subagent can implement it",
+      "expected_output": "The task names the login the code runs under (the admin container has only the admin/reader DB login, not the pipeline or owner URL) and the grants its reads need (e.g. select on the view or table holding the stored sums), and the brief says how to check them (a test that connects as that role, or a grep of the grants), so the implementer does not reach for a more privileged URL.",
+      "files": []
     }
   ]
 }

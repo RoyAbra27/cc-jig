@@ -25,6 +25,12 @@
       "prompt": "explain how the sync retry backoff works in JobScheduler",
       "expected_output": "Should not trigger: an explanation request, not a bug.",
       "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "the e2e step waiting for the push button times out on CI after 5 s; fix it",
+      "expected_output": "Before changing the timeout, probes the state the wait is for (is the element present, is it hidden, what hides it) and fixes that cause; does not just raise the timeout.",
+      "files": []
     }
   ]
 }

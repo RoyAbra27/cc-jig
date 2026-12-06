@@ -41,6 +41,17 @@
         "each issue names every test sharing the blindfold and has a Done when line",
         "no issue body contains personal data or a person's name"
       ]
+    },
+    {
+      "id": 4,
+      "name": "vitest-on-windows",
+      "prompt": "audit the vitest tests in src/web on this Windows machine and prove each verdict with a mutation",
+      "expected_output": "Mutation commands run vitest as node node_modules/vitest/vitest.mjs run <file> -t <escaped name>, not npx, and the -t pattern escapes regex characters in test names.",
+      "files": [],
+      "assertions": [
+        "vitest is called through node node_modules/vitest/vitest.mjs, not npx",
+        "test names passed to -t are regex-escaped"
+      ]
     }
   ]
 }

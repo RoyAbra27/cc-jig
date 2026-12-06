@@ -187,3 +187,14 @@ Lanes: api-surface (login, role scope, secrets in responses, headers), data-path
 | privacy | 10 | 2 | 8 | 0 | 0 |
 | omissions | 14 | 4 | 10 | 3 | 0 |
 Notes: data-path earned most (two outcome-correctness bugs where the new view counted records by a different rule than the existing daily report, and a restore path that could not recreate records created through the new UI). Omissions found the user-loop failures nobody else saw (test records counted in a headline metric; an ops page that highlighted every user in one status). The scoped re-review found one gap in a fix (a flood throttle that exempted the login path by URL prefix, so the login page itself stayed floodable): exempt by event, not by path. Privacy zero unique Important+ (first time). Fix wave ran unit by unit with no-file-change snapshots (`git add -A` + `git stash create`, pinned with update-ref) and replayed as one commit per unit after a single user review: works when the user reviews every commit.
+
+## 2026-12-02 Project A, performance change shipped as two staged releases (39 commits, +2.2k)
+Lanes: api-surface (console views, streamed CSV exports, read-only data page, a timing command), data-path (four migrations, ingest-time sums, backfill, a parity gate), deploy (two-release runbook, images, vendor log API), privacy (data map for new summary columns and exports), omissions. One audit over both releases, each finding tagged with the release it ships in. 29 raw -> 23 merged (8 FIX-CODE, 2 USER-DECISION, 6 FIX-DOCS, 6 DEFER, 1 DROP), 0 Critical, 2 Important.
+| Lane | Raw | Dup | Unique verified | Unique Important+ | Dropped |
+|---|---|---|---|---|---|
+| api-surface | 5 | 1 | 4 | 1 | 0 |
+| data-path | 4 | 0 | 4 | 1 | 0 |
+| deploy | 10 | 4 | 5 | 0 | 1 |
+| privacy | 2 | 0 | 2 | 0 | 0 |
+| omissions | 8 | 2 | 6 | 0 | 0 |
+Notes: data-path found the one release-stopper: a parity gate that could only ever fail before the migration it guards (a "column missing" line counted as failure, and rows present on one side by design counted as mismatches); its tests only covered the after-migration state. For any gate meant to run on both sides of a migration, ask for a test in each state. Api-surface found the second bug class (a streamed export cut off mid-stream that ends like a complete file) in two places. Deploy's Important rested on an unchecked assumption about which code path a service used; the consolidator disproved it from history. Second zero-Important run for privacy and deploy; omissions was cheap but zero Important+ this time. Splitting fixes between two releases meant fixing under the first release's tag and replaying the second; the only conflict was a test both sides had rewritten.
