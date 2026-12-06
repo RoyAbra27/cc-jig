@@ -45,7 +45,7 @@ Install the Claude Code config from https://github.com/RoyAbra27/cc-jig into ~/.
 
 - Update: `bash ~/.claude/update.sh`. Commit your own edits in the clone; updates rebase them.
 - Your bootstrap answers live in `local/choices` and are replayed on every update; rerun `bootstrap.sh` with a flag to change one.
-- Style checks (on by default): the guard blocks em-dashes and `Co-Authored-By` trailers. Turn them off with `bootstrap.sh --style-checks drop`.
+- Style checks (on by default): the guard blocks em-dashes, `Co-Authored-By` trailers, commit subjects that are not conventional commits, and edits that grow `CLAUDE.md` past its byte ceiling (`CLAUDE_MD_MAX` in `hooks/guard.sh`). Turn them off with `bootstrap.sh --style-checks drop`.
 - Machine-specific rules go in the untracked `personal.md` (see `personal.example.md`).
 - To remove the guard, delete its entries in `settings.json`, never the file: a missing `guard.sh` blocks every tool call.
 - Forks: point `extraKnownMarketplaces.local-mods` in `settings.json` at your fork.

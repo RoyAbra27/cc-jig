@@ -64,6 +64,32 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
     echo "Blocked by guard hook: commit message contains a Co-Authored-By trailer. Re-run the commit without any bot attribution line (CLAUDE.md rule)." >&2
     exit 2
   fi
+  # Added 2026-12-06 (was a CLAUDE.md line): conventional commit subject. Read from the -m string of the first
+  # git commit, or from the first heredoc line when -m holds $(cat <<EOF ...); a message from -F, an editor or a
+  # variable is not inspected.
+  if [ -n "$STYLE" ] && printf '%s' "$CMD" | grep -qE '(^|&&|;|\|)[[:space:]]*git[[:space:]]+([^;&|]*[[:space:]])?commit([[:space:]]|$)'; then
+    SUBJECT=$(printf '%s\n' "$CMD" | awk '
+      heredoc { print; exit }
+      match($0, /git[[:space:]]+([^;&|]*[[:space:]])?commit([[:space:]]|$)/) {
+        rest = substr($0, RSTART + RLENGTH - 1)
+        if (!match(rest, /[[:space:]](-[a-zA-Z]*m|--message)[[:space:]=]*["'\'']?/)) exit
+        s = substr(rest, RSTART + RLENGTH)
+        if (s ~ /^\$\(cat[[:space:]]*<</) { heredoc = 1; next }
+        sub(/["'\''].*$/, "", s); print s; exit }')
+    if [ -n "$SUBJECT" ] && ! printf '%s' "$SUBJECT" | grep -qE '^[[:space:]]*((feat|fix|refactor|docs|test|chore|perf|build|ci|style|revert)(\([^)]+\))?!?: |Merge |Revert "|(fixup|squash|amend)! |\$)'; then
+      echo "Blocked by guard hook: the commit subject is not a conventional commit. Start it with feat:, fix:, refactor:, docs:, test:, chore:, perf:, build:, ci:, style: or revert: (a scope in brackets is fine)." >&2
+      exit 2
+    fi
+  fi
+  # Added 2026-12-06 (was a CLAUDE.md line since 2026-10-29): a check piped into tail/head/grep/tee reports the
+  # pipe's status, so a commit chained after it lands on a red suite. Same command only; the proof mod reports
+  # a piped check in an earlier call. The command list mirrors CHECK in mods/proof/hooks/register.ts.
+  CHECKS='(npm[[:space:]]+(run[[:space:]]+)?(test|verify[a-z:-]*|lint|typecheck|build|check)|npx[[:space:]]+(vitest|jest|tsc|eslint)|tsc|vitest|jest|pytest|ruff[[:space:]]+check|mypy|(\./)?gradlew[^;&|]*|bash[[:space:]]+[^;&|[:space:]]*\.test\.sh|cargo[[:space:]]+(test|check|build)|go[[:space:]]+test|claude[[:space:]]+plugin[[:space:]]+test)'
+  if ! printf '%s' "$CMD" | grep -q 'pipefail' \
+     && printf '%s' "$UNQUOTED" | tr '\n' ';' | sed -E 's/[0-9]?>&[0-9]//g' | grep -qE "(^|[;&|[:space:]])$CHECKS([[:space:]][^;&|]*)?\|[[:space:]]*(tail|head|grep|tee)[^;&]*(&&|;).*git[[:space:]]+([^;&|]*[[:space:]])?commit([[:space:]]|\$)"; then
+    echo "Blocked by guard hook: a check piped into tail/head/grep/tee exits with the pipe's status, so this commit would not depend on it. Run the check alone, read its exit code, then commit." >&2
+    exit 2
+  fi
   # Added 2026-09-02 (ratchet): no secret-shaped strings in what Claude commits.
   # ponytail: regex grep on the staged diff; swap for gitleaks if false negatives show up.
   if printf '%s' "$CMD" | grep -qE 'git[[:space:]]+commit'; then
@@ -79,6 +105,16 @@ $(git diff HEAD -U0 2>/dev/null)"
       echo "Blocked by guard hook: the diff about to be committed contains a secret-shaped string in:" >&2
       printf '%s\n' "$HIT" >&2
       echo "Unstage or redact it. If it is a documented placeholder, the user commits manually." >&2
+      exit 2
+    fi
+    # Added 2026-12-06 (was a debugging-protocol line): a temporary probe carries DEBUG_MODE: in its comment so
+    # cleanup is one grep; a line tagged that way never reaches a commit. Comment form only: a YAML or env key
+    # with that name passes.
+    PROBE=$(printf '%s\n' "$DIFF" | awk '/^\+\+\+ /{f=substr($0,7); next} /^\+/{print f "\t" $0}' | grep -E '(#|//|--|/\*|<!--)[[:space:]]*DEBUG_MODE:' | cut -f1 | grep -v '\.md$' | sort -u | head -3)
+    if [ -n "$PROBE" ]; then
+      echo "Blocked by guard hook: a temporary probe tagged DEBUG_MODE: is about to be committed in:" >&2
+      printf '%s\n' "$PROBE" >&2
+      echo "Remove the probe (grep -rn 'DEBUG_MODE:'), then commit." >&2
       exit 2
     fi
   fi
@@ -103,8 +139,10 @@ $(git diff HEAD -U0 2>/dev/null)"
   fi
   # Added 2026-11-24 (ratchet: the CLAUDE.md heredoc rule was extended 4 times and still broken): backslashes
   # in a heredoc fed to python/node get mangled through Git Bash. Heredocs without a backslash still pass.
+  # Widened 2026-12-06: an interpreter called by path at the start of a command (C:/Python312/python.exe - <<EOF)
+  # walked past this and turned a backslash-zero into a NUL byte in a test file.
   if printf '%s' "$CMD" | grep -q '<<' \
-     && printf '%s\n' "$CMD" | grep '<<' | grep -qE '(^|[^[:alnum:]_./-])(python[0-9.]*(\.exe)?|py|node)([[:space:]]|$)'; then
+     && printf '%s\n' "$CMD" | grep '<<' | grep -qE '(^|[^[:alnum:]_./-])(python[0-9.]*(\.exe)?|py|node)([[:space:]]|$)|(^|[;&|(])[[:space:]]*[^[:space:];&|<>]*/(python[0-9.]*|node)(\.exe)?([[:space:]]|$)'; then
     # Only the lines between `<<DELIM` and DELIM, so text after the terminator does not count.
     HEREDOC_BODY=$(printf '%s\n' "$CMD" | awk '
       f { t = $0; sub(/^\t+/, "", t); if (t == d) f = 0; else print; next }
@@ -130,6 +168,23 @@ if [ -n "$STYLE" ] && printf '%s' "$NEW" | grep -qF "$EMDASH" && ! printf '%s' "
   OLD=$(printf '%s' "$INPUT" | jq -r '.tool_input.old_string // empty' 2>/dev/null)
   if ! printf '%s' "$OLD" | grep -qF "$EMDASH"; then
     echo "Blocked by guard hook: new content contains an em-dash. Use a regular hyphen (-) per CLAUDE.md. Edits preserving existing em-dashes are allowed." >&2
+    exit 2
+  fi
+fi
+
+# Added 2026-12-06 (was the CLAUDE.md line "this file does not grow"): the config repo's CLAUDE.md loads on
+# every request, so an edit that grows it past the ceiling is blocked. Lower the number when the file shrinks.
+# ponytail: an Edit is sized as one replacement (replace_all undercounts); a Bash write is seen only by text.test.sh.
+CLAUDE_MD_MAX=6400
+if [ -n "$STYLE" ] && [ "$(basename "$TARGET")" = CLAUDE.md ] && [ -f "$(dirname "$TARGET")/hooks/guard.sh" ]; then
+  NOW=$(wc -c < "$TARGET" 2>/dev/null || echo 0)
+  AFTER=$(printf '%s' "$NEW" | wc -c)
+  if [ "$TOOL" != "Write" ]; then
+    WAS=$(printf '%s' "$INPUT" | jq -r '.tool_input.old_string // empty' 2>/dev/null)
+    AFTER=$(( NOW - $(printf '%s' "$WAS" | wc -c) + AFTER ))
+  fi
+  if [ "$AFTER" -gt "$CLAUDE_MD_MAX" ] && [ "$AFTER" -gt "$NOW" ]; then
+    echo "Blocked by guard hook: CLAUDE.md would be about $AFTER bytes, over its ceiling of $CLAUDE_MD_MAX. It loads on every request: replace or merge an existing rule, or make this one a hook or a skill." >&2
     exit 2
   fi
 fi

@@ -94,6 +94,15 @@ EOF"
 check 2 "python - <<\\EOF
 import re; print(re.sub(r'\\bx', 'y', 'x'))
 EOF"
+check 2 "cd x && C:/Python312/python.exe - <<'EOF'
+print('a\\\\0b')
+EOF"
+check 2 "/usr/local/bin/node - <<'EOF'
+console.log('a\\\\nb')
+EOF"
+check 0 "C:/Python312/python.exe - <<'EOF'
+print('no escapes here')
+EOF"
 
 # Background sessions (CLAUDE_JOB_DIR set) never push or open PRs; interactive ones still can.
 check_bg() {
@@ -177,11 +186,80 @@ TOK="sk-ant-$(printf 'q%.0s' $(seq 1 30))"
 printf 'key=%s\n' "$TOK" > "$SR/conf.txt"
 git -C "$SR" add conf.txt 2>/dev/null
 GA="$(cd "$(dirname "$GUARD")" && pwd)/$(basename "$GUARD")"
-msg=$(cd "$SR" && jq -n '{tool_name: "Bash", tool_input: {command: "git commit -m x"}}' | env -u CLAUDE_JOB_DIR bash "$GA" 2>&1); rc=$?
+msg=$(cd "$SR" && jq -n '{tool_name: "Bash", tool_input: {command: "git commit -m \"chore: x\""}}' | env -u CLAUDE_JOB_DIR bash "$GA" 2>&1); rc=$?
 [ "$rc" -eq 2 ] || { echo "FAIL staged secret not blocked (got $rc)"; FAIL=1; }
 printf '%s' "$msg" | grep -q 'conf.txt' || { echo "FAIL secret message does not name the file"; FAIL=1; }
 printf '%s' "$msg" | grep -q 'qqqqqqqqqq' && { echo "FAIL secret message prints the secret"; FAIL=1; }
 rm -rf "$SR"
+
+# A temporary probe tagged in a comment blocks the commit; a YAML or env key with the same name does not
+SR=$(mktemp -d)
+git -C "$SR" init -q
+staged() {  # want file content
+  printf '%s\n' "$3" > "$SR/$2"; git -C "$SR" add -A 2>/dev/null
+  msg=$(cd "$SR" && jq -n '{tool_name: "Bash", tool_input: {command: "git commit -m \"chore: x\""}}' | env -u CLAUDE_JOB_DIR bash "$GA" 2>&1)
+  [ $? -eq "$1" ] || { echo "FAIL staged probe (want $1): $2: $3"; FAIL=1; }
+  git -C "$SR" rm -q --cached -f "$2" 2>/dev/null; find "$SR" -maxdepth 1 -type f -name "$2" -delete
+}
+TAG='DEBUG''_MODE:'
+staged 2 a.py "x = 1  # $TAG dump the row"
+printf '%s' "$msg" | grep -q 'a.py' || { echo "FAIL probe message does not name the file"; FAIL=1; }
+staged 2 a.ts "console.log(row) // $TAG"
+staged 0 compose.yml "  $TAG \"false\""
+staged 0 app.env "$TAG off"
+staged 0 notes.md "tag probes with \`# $TAG\`"
+rm -rf "$SR"
+
+# Conventional commit subject (style check): read from -m or the first heredoc line
+check 2 'git commit -m "update stuff"'
+check 2 'git add -A && git commit -am "WIP"'
+check 2 'git commit -m wip'
+check 2 "git commit -m \"\$(cat <<'EOF'
+added things
+
+body
+EOF
+)\""
+check 0 "git commit -m \"\$(cat <<'EOF'
+fix: y
+
+body
+EOF
+)\""
+check 0 'git commit -m "feat(guard)!: block x"'
+check 0 'git commit -m "fixup! feat: x"'
+check 0 'git commit -m "Merge branch main into x"'
+check 0 'git commit --amend --no-edit'
+check 0 'git commit -m "$MSG"'
+check 0 'python -m pytest -q && git commit -m "test: cover x"'
+check 0 'echo "git commit -m wip"'
+
+# A check piped into tail/head/grep/tee in the same command as a commit
+check 2 'npm test | tail -3 && git commit -m "feat: x"'
+check 2 'bash hooks/guard.test.sh 2>&1 | tail -3; git commit -m "fix: y"'
+check 2 'cd app && npx vitest run | grep -c fail
+git commit -m "fix: z"'
+check 0 'npm test && git commit -m "feat: x"'
+check 0 'set -o pipefail; npm test | tail -3 && git commit -m "feat: x"'
+check 0 'git log --oneline | head -3 && git commit -m "docs: z"'
+check 0 'npm test | tail -3'
+
+# CLAUDE.md of a config repo (hooks/guard.sh beside it) cannot grow past the ceiling; other files can
+CM=$(mktemp -d); mkdir -p "$CM/hooks" "$CM/other"
+cp "$GUARD" "$CM/hooks/guard.sh"
+MAX=$(grep -oE '^CLAUDE_MD_MAX=[0-9]+' "$GUARD" | cut -d= -f2)
+head -c $((MAX - 20)) /dev/zero | tr '\0' 'a' > "$CM/CLAUDE.md"
+cp "$CM/CLAUDE.md" "$CM/other/CLAUDE.md"
+grow() {  # want tool file old new
+  jq -n --arg t "$2" --arg f "$3" --arg o "$4" --arg n "$5" '{tool_name: $t, tool_input: ({file_path: $f} + (if $t == "Write" then {content: $n} else {old_string: $o, new_string: $n} end))}' | bash "$GUARD" 2>/dev/null
+  [ $? -eq "$1" ] || { echo "FAIL CLAUDE.md ceiling (want $1): $2 $3 +${#5}"; FAIL=1; }
+}
+LONG=$(printf 'b%.0s' $(seq 1 60))
+grow 2 Edit "$CM/CLAUDE.md" aaa "$LONG"
+grow 0 Edit "$CM/CLAUDE.md" aaaaaaaaaa bbb
+grow 2 Write "$CM/CLAUDE.md" "" "$(cat "$CM/CLAUDE.md")$LONG"
+grow 0 Edit "$CM/other/CLAUDE.md" aaa "$LONG"
+find "$CM" -type f -delete; find "$CM" -depth -type d -exec rmdir {} \;
 
 # Style checks: em-dash and Co-Authored-By block by default; an adopter's STYLE_CHECKS=drop skips only those
 ED=$(printf '\342\200\224')
@@ -195,6 +273,7 @@ GUARD="$OPT/hooks/guard.sh" bash -c '
   t 0 "git commit -m \"x
 
 Co-Authored-By: Bot <b@x>\""
+  t 0 "git commit -m wip"
   t 2 "rm -rf build"
   t 2 "git push --force"' | grep . && FAIL=1
 rm -rf "$OPT"
