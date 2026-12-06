@@ -248,6 +248,8 @@ check 0 'npm test | tail -3'
 CM=$(mktemp -d); mkdir -p "$CM/hooks" "$CM/other"
 cp "$GUARD" "$CM/hooks/guard.sh"
 MAX=$(grep -oE '^CLAUDE_MD_MAX=[0-9]+' "$GUARD" | cut -d= -f2)
+# An empty MAX makes the count negative, and head then copies /dev/zero until the disk is full (it did, 2026-12-06).
+[ -n "$MAX" ] || { echo "FAIL guard has no CLAUDE_MD_MAX"; FAIL=1; MAX=6400; }
 head -c $((MAX - 20)) /dev/zero | tr '\0' 'a' > "$CM/CLAUDE.md"
 cp "$CM/CLAUDE.md" "$CM/other/CLAUDE.md"
 grow() {  # want tool file old new
