@@ -198,3 +198,13 @@ Lanes: api-surface (console views, streamed CSV exports, read-only data page, a 
 | privacy | 2 | 0 | 2 | 0 | 0 |
 | omissions | 8 | 2 | 6 | 0 | 0 |
 Notes: data-path found the one release-stopper: a parity gate that could only ever fail before the migration it guards (a "column missing" line counted as failure, and rows present on one side by design counted as mismatches); its tests only covered the after-migration state. For any gate meant to run on both sides of a migration, ask for a test in each state. Api-surface found the second bug class (a streamed export cut off mid-stream that ends like a complete file) in two places. Deploy's Important rested on an unchecked assumption about which code path a service used; the consolidator disproved it from history. Second zero-Important run for privacy and deploy; omissions was cheap but zero Important+ this time. Splitting fixes between two releases meant fixing under the first release's tag and replaying the second; the only conflict was a test both sides had rewritten.
+
+## 2026-12-06 Project B, lint adoption meant to change no behavior (2 commits, 125-file auto-fix) plus a new shared lint package
+Lanes (tailored): equiv-web and equiv-core (behavior equivalence of every auto-fix hunk, split by directory), deploy (install in CI and container, native binaries, prerelease peer), omissions. 15 raw -> 13 merged (5 FIX-CODE, 2 USER-DECISION, 2 FIX-DOCS, 2 DEFER, 2 DROP), 0 Critical, 3 Important.
+| Lane | Raw | Dup | Unique verified | Unique Important+ | Dropped |
+|---|---|---|---|---|---|
+| equiv-web | 3 | 1 | 3 | 1 | 0 |
+| equiv-core | 2 | 1 | 1 | 0 | 1 |
+| deploy | 3 | 1 | 2 | 1 | 1 |
+| omissions | 7 | 1 | 6 | 1 | 0 |
+Notes: the one runtime change was a hand fix, not the auto-fix: `void` added to satisfy a promise lint rule on a callback whose returned promise a caller's `.catch` relied on, so a logged rejection became an unhandled one. When a promise rule flags a callback, check what the caller does with the return value before adding `void`; widen the callback type instead. Equiv-core found nothing beyond formatting but its clean bill on the money paths was what cleared the merge. Omissions found that a lint fixer's "safe" import rewrite breaks decorator-metadata DI frameworks, which matters for every later adopter of a shared lint package. A separate code review of the package itself found that a framework variant left on the React Compiler rules that misfire under server rendering: no lane covered it because the package was scoped out of deploy.
