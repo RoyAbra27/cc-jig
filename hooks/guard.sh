@@ -181,7 +181,7 @@ fi
 # Added 2026-12-06 (was the CLAUDE.md line "this file does not grow"): the config repo's CLAUDE.md loads on
 # every request, so an edit that grows it past the ceiling is blocked. Lower the number when the file shrinks.
 # ponytail: an Edit is sized as one replacement (replace_all undercounts); a Bash write is seen only by text.test.sh.
-CLAUDE_MD_MAX=6400
+CLAUDE_MD_MAX=6100
 if [ -n "$STYLE" ] && [ "$(basename "$TARGET")" = CLAUDE.md ] && [ -f "$(dirname "$TARGET")/hooks/guard.sh" ]; then
   NOW=$(wc -c < "$TARGET" 2>/dev/null || echo 0)
   AFTER=$(printf '%s' "$NEW" | wc -c)
