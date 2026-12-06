@@ -7,7 +7,7 @@ lint-on-save.sh runs this after an edit to a prompt file, so it has to stay one 
 import json, os, re, subprocess, sys
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROUTER_MAX = 7200  # bytes; skill-router.md is injected at every session start
+ROUTER_MAX = 5600  # bytes; skill-router.md is injected at every session start
 TOOLS = {"agent-browser", "claude-in-chrome", "close", "ponytail-review"}  # bare router names that are not skills here
 fails = []
 
