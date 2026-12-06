@@ -21,6 +21,17 @@ export const checkOf = (command: string): string | undefined => {
   return m ? first.slice(m.index + m[1].length).split(/\s*(?:\|\|?|;|&&|\d?>)/)[0].trim() : undefined
 }
 
+// A pipe reports its last command's status, so `npm test | tail -3` exits 0 on a failed test.
+// True when the check itself feeds a pipe and pipefail is not set; such a run is evidence of nothing.
+export const piped = (command: string): boolean => {
+  const first = command.trim().split('\n')[0]
+  const m = CHECK.exec(first)
+  if (!m || /\bset\s+-\w*o\s+pipefail\b/.test(first)) return false
+  // The check's own pipeline: up to the next `;`, `&&` or `||`, with quoted text (a `-t "a|b"` filter) removed.
+  const own = first.slice(m.index + m[1].length).replace(/'[^']*'|"[^"]*"/g, '').split(/;|&&|\|\|/)[0]
+  return own.includes('|')
+}
+
 type Check = { cmd: string; ok: boolean; at: number }
 
 // ponytail: module memory, so a mod reload forgets the last check; move to $.state if that bites.
@@ -59,7 +70,7 @@ export const register: Register = on => {
     const r = await next(e)
     const cmd = checkOf(e.command)
     // A background run returns at once, before the test has a result, so it proves nothing yet.
-    if (r.deny === undefined && cmd && !e.run_in_background) lastCheck = { cmd, ok: !r.isError, at: await $.clock.now() }
+    if (r.deny === undefined && cmd && !e.run_in_background && !piped(e.command)) lastCheck = { cmd, ok: !r.isError, at: await $.clock.now() }
     return r
   })
 

@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { CHECK, CODE, SCRATCH, checkOf, line } from './register'
+import { CHECK, CODE, SCRATCH, checkOf, line, piped } from './register'
 
 test('the shown command starts at the check, and scratch files are not edits', async () => {
   expect(checkOf('cd /work/proj && npm run verify:core')).toBe('npm run verify:core')
@@ -77,6 +77,18 @@ test('passing test then edit: untested', async ($, on) => {
 test('a test started in the background is not a pass', async ($, on) => {
   const bg = { tool: 'Bash', command: 'npm test', run_in_background: true } as never
   const r = await run($, on, [[10_000, () => $.tool.call(edit('src/a.ts'))], [20_000, () => $.tool.call(bg)]])
+  expect(r.text).toBe('⚠ untested: code changed and no test has run this session')
+})
+
+test('a check that feeds a pipe is told apart from one that does not', async () => {
+  for (const c of ['npm test | tail -3', 'npm test 2>&1 | tee out.log', 'cd app && npx vitest run | grep -c fail', 'npm test |& tail -3'])
+    expect(piped(c)).toBe(true)
+  for (const c of ['npm test', 'npx vitest run -t "a|b"', 'set -o pipefail; npm test | tail -3', 'npm test && git log --oneline | head -3', 'cat list.txt | head -1; npm test', 'git status | head'])
+    expect(piped(c)).toBe(false)
+})
+
+test('a piped test that exits 0 is not a pass', async ($, on) => {
+  const r = await run($, on, [[10_000, () => $.tool.call(edit('src/a.ts'))], [20_000, () => $.tool.call(bash('npm test | tail -3'))]])
   expect(r.text).toBe('⚠ untested: code changed and no test has run this session')
 })
 
