@@ -49,17 +49,18 @@ data() {
   echo "## Fix share per repo (60 days, merges excluded)"
   REPOS="$CFG/local/repos.txt"
   if [ -f "$REPOS" ]; then
-    grep -v -E '^[[:space:]]*(#|$)' "$REPOS" | tr -d '\r' | while IFS= read -r repo; do
+    { grep -v -E '^[[:space:]]*(#|$)' "$REPOS" || true; } | tr -d '\r' | while IFS= read -r repo; do
       if ! git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then printf '%s\tmissing\n' "$(basename "$repo")"; continue; fi
-      git -C "$repo" log --since="60 days ago" --no-merges --format=%s | awk -v n="$(basename "$repo")" '{t++} tolower($0) ~ /^fix/ {f++} END {printf "%s\t%d\t%d\t%d%%\n", n, t, f, t ? f * 100 / t : 0}'
+      git -C "$repo" log --since="60 days ago" --no-merges --format=%s | awk -v n="$(basename "$repo")" '{t++} tolower($0) ~ /^fix([^a-z0-9_]|$)/ {f++} END {printf "%s\t%d\t%d\t%d%%\n", n, t, f, t ? f * 100 / t : 0}'
     done
   else
-    echo "no repos listed: add one absolute repo path per line to local/repos.txt"
+    echo "no repos listed: add one absolute repo path per line to local/repos.txt (Windows form, C:\\path, on Windows)"
   fi
   echo
   echo "## Where the work went (30 days): kind, sessions, Bash calls, % of sessions, % of Bash calls"
-  # product = project dir starts with the dir form of a repos.txt path (: / \ . become -)
-  prod=""; [ -f "$REPOS" ] && prod=$(grep -v -E '^[[:space:]]*(#|$)' "$REPOS" | tr -d '\r' | sed 's/[:/\\.]/-/g')
+  # product = project dir starts with the dir form of a repos.txt path (every non-alphanumeric becomes -)
+  # ponytail: plain prefix match, so repo `app` also claims `app2`; the dir name cannot tell them apart
+  prod=""; [ -f "$REPOS" ] && prod=$({ grep -v -E '^[[:space:]]*(#|$)' "$REPOS" || true; } | tr -d '\r' | sed 's/[^A-Za-z0-9]/-/g')
   find projects -name '*.jsonl' -not -path '*/subagents/*' -mtime -30 -print0 2>/dev/null | while IFS= read -r -d '' f; do
     d=$(basename "$(dirname "$f")"); k=other
     case "$f" in *ab-fixture-*) k=eval ;; *) while IFS= read -r p; do if [ -n "$p" ] && [ "${d#"$p"}" != "$d" ]; then k=product; fi; done <<< "$prod" ;; esac
