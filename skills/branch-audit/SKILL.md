@@ -29,7 +29,7 @@ The workflow runs this step. By hand: when all lanes are back, dispatch one Opus
 Where a run is possible, only findings a run proves (a command and its output) stay in FIX-CODE; mark the rest `argued only`.
 
 ### 5. Decide with the user
-- Put every USER-DECISION to the user with AskUserQuestion: the options, your recommendation first, the cost of each in one line.
+- Put every USER-DECISION to the user as text: the options, your recommendation first, the cost of each in one line. An undecided item stays out of the fix wave.
 - Record each answer as a ruling (ledger or session file).
 
 ### 6. One fix wave, one re-review

@@ -94,6 +94,21 @@ for name in sorted(third):
         fails.append(f"{name} is git-ignored as third-party but scripts/install-skills.sh does not install it")
     if name not in readme:
         fails.append(f"{name} is installed from upstream but has no credit in README.md")
+# The other direction: a catalog skill without its ignore line would get committed into this public repo.
+for name in sorted(set(re.findall(r"--skill ([a-z0-9-]+)", install)) - third):
+    fails.append(f"scripts/install-skills.sh installs {name} but .gitignore has no /skills/{name}/ line")
+
+# Questions are denied by default (no-questions.sh), so no prompt file may route a decision through the dialog,
+# and skills hidden from the skill list need the router sentence that says how to open them.
+ours = [("skills", name, "SKILL.md") for name in sorted(own_skills)] + [
+    (d, f) for d in ("commands", "agents") if exists(d) for f in sorted(os.listdir(os.path.join(R, d)))
+    if f.endswith(".md") and not f.startswith("impeccable-")
+]
+for parts in ours:
+    if "AskUserQuestion" in read(*parts):
+        fails.append(f"{'/'.join(parts)} tells Claude to use AskUserQuestion, which no-questions.sh denies by default")
+if exists("settings.json") and json.loads(read("settings.json")).get("skillOverrides") and "your skill list lacks" not in read("hooks", "skill-router.md"):
+    fails.append("settings.json hides skills (skillOverrides) but skill-router.md no longer says how to open one")
 
 tracked = subprocess.run(["git", "-C", R, "ls-files"], capture_output=True, text=True).stdout.split("\n")
 EM = chr(0x2014)

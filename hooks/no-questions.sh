@@ -20,7 +20,7 @@ case "$EVENT" in
     # "don't ask me" also holds "ask me", so the refusal is tested first.
     if printf '%s' "$PROMPT" | grep -qiE "(don'?t|do not|no need to|without) ask(ing)?( me)?( any)?( more)?( questions?)?|no questions|בלי שאלות|אל תשאל"; then
       rm -f "$FLAG"
-    elif printf '%s' "$PROMPT" | grep -qiE "you can ask|feel free to ask|ask me|grill|אפשר לשאול|תשאל אותי"; then
+    elif printf '%s' "$PROMPT" | grep -qiE "(^|[^[:alnum:]])(you can ask|feel free to ask|ask me|grill(ing)?)([^[:alnum:]]|$)|אפשר לשאול|תשאל אותי"; then
       mkdir -p "$DIR" && touch "$FLAG"
       # Old flags from finished sessions: keep the directory small.
       find "$DIR" \( -name 'ask-ok-*' -o -name 'no-questions-*' \) -mtime +7 -delete 2>/dev/null

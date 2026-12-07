@@ -35,7 +35,7 @@ Unsure of the term? The first search is "what is it called when ...".
 
 Plus three lines: what is already in the stack, what no option covers (stays custom either way), and when rolling your own still wins here (tiny volume, no fan-out, no cross-process coordination).
 
-6. Ask with AskUserQuestion: adopt and remove custom / adopt but keep the custom layer for X / keep custom (record why in one WHY comment) / research more. Never rip out working code on your own initiative.
+6. End the turn with the choice as text: adopt and remove custom / adopt but keep the custom layer for X / keep custom (record why in one WHY comment) / research more. Never rip out working code on your own initiative.
 
 ## Evidence contract
 

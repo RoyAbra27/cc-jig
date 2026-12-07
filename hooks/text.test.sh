@@ -13,12 +13,14 @@ T=$(mktemp -d)
 mkdir -p "$T/hooks" "$T/skills/demo" "$T/scripts"
 cp "$DIR/text_check.py" "$DIR/guard.sh" "$T/hooks/"
 printf '/skills/third/\n' > "$T/.gitignore"
-printf 'third\n' > "$T/scripts/install-skills.sh"; printf 'third\n' > "$T/README.md"
-printf -- '---\nname: demo\ndescription: x\n---\nbody\n' > "$T/skills/demo/SKILL.md"
+printf 'third --skill loose\n' > "$T/scripts/install-skills.sh"; printf 'third\n' > "$T/README.md"
+printf -- '---\nname: demo\ndescription: x\n---\nAsk with AskUserQuestion\n' > "$T/skills/demo/SKILL.md"
+printf '{"skillOverrides":{"demo":"user-invocable-only"}}\n' > "$T/settings.json"
 printf '| Situation | Reach for |\n|---|---|\n| a | `demo` then `gone-skill` |\n' > "$T/hooks/skill-router.md"
 head -c 20000 /dev/zero | tr '\0' 'a' > "$T/CLAUDE.md"
 OUT=$("$PY" "$T/hooks/text_check.py" 2>&1)
-for want in 'names `gone-skill`' 'skills/demo: evals/evals.json is missing' 'CLAUDE.md is over CLAUDE_MD_MAX'; do
+for want in 'names `gone-skill`' 'skills/demo: evals/evals.json is missing' 'CLAUDE.md is over CLAUDE_MD_MAX' \
+  'installs loose but .gitignore' 'skills/demo/SKILL.md tells Claude to use AskUserQuestion' 'no longer says how to open one'; do
   printf '%s' "$OUT" | grep -qF -- "$want" || { echo "FAIL the checker missed: $want"; FAIL=1; }
 done
 printf '%s' "$OUT" | grep -qF 'names `demo`' && { echo "FAIL the checker flagged a skill that exists"; FAIL=1; }

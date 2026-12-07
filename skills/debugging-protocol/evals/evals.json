@@ -11,7 +11,7 @@
     {
       "id": 2,
       "prompt": "customers on staging say their reports stopped syncing after yesterday's release, the job queue just grows",
-      "expected_output": "Loads debugging-protocol; production and data-loss risk: full protocol up front - repro command named, 3-5 ranked hypotheses with falsifying predictions shown before testing, diagnosis and fix plan proposed for approval before editing.",
+      "expected_output": "Loads debugging-protocol; production and data-loss risk: full protocol up front - repro command named, 3-5 ranked hypotheses with falsifying predictions shown before testing, diagnosis and fix plan stated before editing, then continues.",
       "files": []
     },
     {
