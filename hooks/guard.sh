@@ -113,7 +113,7 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
     S=${CMD//&&/$'\n'}; S=${S//||/$'\n'}; S=${S//;/$'\n'}; S=${S//|/$'\n'}; S=${S//&/$'\n'}
     while IFS= read -r l || [ -n "$l" ]; do
       if lands_on_main "$l"; then
-        echo "Blocked by guard hook: this push lands on main or master, which only the user pushes (CLAUDE.md Git Workflow). Commit, then give the user the push as a ! command with the repo's absolute path." >&2
+        echo "Blocked by guard hook: this push lands on main or master, which only the user pushes. Commit, then give the user the push as a ! command with the repo's absolute path." >&2
         exit 2
       fi
     done <<<"$S"
