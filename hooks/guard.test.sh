@@ -92,8 +92,10 @@ check 2 "git -C \"$RM_\" push -u origin HEAD"
 check 0 "git -C $RM_ push origin feat"
 check 0 "git -C $RF_ push"
 check 0 "git -C $RF_ push -u origin HEAD"
-( cd "$RM_" && check 2 'git push' ) | grep . && FAIL=1
-( cd "$RF_" && check 0 'git push' ) | grep . && FAIL=1
+# GUARD is relative when the suite runs as bash hooks/guard.test.sh, so the cd needs it absolute
+AG=$(cd "$(dirname "$GUARD")" && pwd)/${GUARD##*/}
+( GUARD=$AG; cd "$RM_" && check 2 'git push' ) | grep . && FAIL=1
+( GUARD=$AG; cd "$RF_" && check 0 'git push' ) | grep . && FAIL=1
 rm -rf "$RM_" "$RF_"
 
 check 2 'head -c 1500 "users data/alice/token.txt"'
