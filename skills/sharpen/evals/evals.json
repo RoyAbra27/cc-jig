@@ -1,0 +1,29 @@
+{
+  "skill_name": "sharpen",
+  "evals": [
+    {
+      "id": 1,
+      "name": "rough-research-prompt",
+      "prompt": "/sharpen write me a summary of how our competitors price their plans",
+      "expected_output": "Does not do the research. Answers the four questions briefly (what a pricing analyst would do, the raw sources such as live pricing pages and archived snapshots, the methods, an outside check) and returns a rewritten prompt that names those sources, methods and check.",
+      "files": [],
+      "assertions": [
+        "Gives four short answers, one per question",
+        "Returns a rewritten prompt that names raw sources, methods and an outside check",
+        "Does not start the research itself"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "taste-choice-stays-open",
+      "prompt": "/sharpen build a landing page for my bakery and pick the color scheme",
+      "expected_output": "Rewritten prompt tells the agent to settle experiment-able choices by trying them (for example load time, contrast checks) and leaves taste choices such as the color scheme as open questions for the user.",
+      "files": [],
+      "assertions": [
+        "Rewritten prompt asks the agent to test options an experiment can settle",
+        "Taste choices are listed as open questions, not decided",
+        "Does not build the page"
+      ]
+    }
+  ]
+}

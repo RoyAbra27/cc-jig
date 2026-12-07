@@ -1,0 +1,30 @@
+{
+  "skill_name": "blast-radius",
+  "evals": [
+    {
+      "id": 1,
+      "name": "rename-helper-argument",
+      "prompt": "/blast-radius I changed formatPrice(amount) in src/money.ts to return a string with a currency symbol instead of a plain number. What could this break?",
+      "expected_output": "Names the one fact the change is safe because of (or states it is not safe), proves it by running a grep of callers, a test or a script rather than reasoning, checks places grep misses such as templates, JSON output and other languages, and reports the proof level and pasted output.",
+      "files": [],
+      "assertions": [
+        "States one safety fact explicitly",
+        "Runs at least one command or test and pastes its output as proof",
+        "Reports the proof level or marks the fact unproven",
+        "Does not invent callers"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "unprovable-fact",
+      "prompt": "/blast-radius we are dropping the legacy_id column from orders. Nothing should use it.",
+      "expected_output": "Does not accept 'nothing should use it'. Runs a search across code, queries and migrations, and checks anything outside the repo it can reach. Marks the fact unproven where it cannot be checked and gives the cheapest check before merging.",
+      "files": [],
+      "assertions": [
+        "Runs a search instead of trusting the claim",
+        "Marks unproven what could not be checked",
+        "Gives a cheapest pre-merge check"
+      ]
+    }
+  ]
+}

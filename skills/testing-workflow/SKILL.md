@@ -5,7 +5,7 @@ description: The user's testing requirements and workflow - TDD, bug-repro-test-
 
 # Testing Workflow
 
-- **Every code change needs tests** - new services/features get a spec file written first (TDD red-green-refactor). No new behavior gets merged without a corresponding test.
+- **Every code change needs a failing-first check** - a test, script or command that fails before the change and passes after. Keep it as a test when the path is cheap to test; prefer no new test over a bad one that only mirrors the code.
 - **Bug fixes**: add a test that reproduces the bug BEFORE fixing it, then verify the fix makes it pass.
 - **Modified behavior**: update existing tests in the same change, including when a method changes what it returns or throws.
 - Read the source file fully before writing tests.

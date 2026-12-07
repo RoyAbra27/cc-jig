@@ -1,0 +1,29 @@
+{
+  "skill_name": "benchmark-checklist",
+  "evals": [
+    {
+      "id": 1,
+      "name": "single-run-speedup",
+      "prompt": "/benchmark-checklist I ran the new parser once and it took 80 ms against 120 ms before. Can I say it is 33% faster?",
+      "expected_output": "Says one run is a ballpark only. Asks for or runs at least 5 alternating runs per side, reports median and range, names the baseline and the limiter, checks that the work happened and errors were counted, and ends with a verdict such as inconclusive.",
+      "files": [],
+      "assertions": [
+        "Flags that one run is not enough",
+        "Calls for alternating runs with median and range",
+        "Gives a verdict word (faster, slower, no difference or inconclusive)"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "micro-vs-whole",
+      "prompt": "/benchmark-checklist my new hash function is 3x faster than the old one in a microbenchmark. Report it in the PR.",
+      "expected_output": "Asks what share of the user-facing path the hash takes, compares to the end-to-end time, and limits the claim to that share. Checks the benchmark ran the work and the baseline was run the same way.",
+      "files": [],
+      "assertions": [
+        "Asks for or measures the share of the whole path",
+        "Checks the work really ran in the timed region",
+        "Does not report the 3x figure unqualified"
+      ]
+    }
+  ]
+}
