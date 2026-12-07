@@ -25,7 +25,7 @@ Attack angles. Use the ones that apply and skip any with nothing real in them:
 - **False justifications:** a correct decision made for a wrong stated reason is still worth an attack, because the wrong reason will mislead later.
 
 Rules:
-- Every attack has concrete evidence: a quote, a DDL line, a computation, or script output. No evidence, no attack.
+- Every attack has concrete evidence: a quote, a DDL line, a computation, or script output. No evidence, no attack. An attack on existing code carries the command and its output wherever a run is possible.
 - Respect the fixed requirements. Attack only how the plan carries them out, unless one is impossible or contradicts another; say which.
 - Rank by severity. Never quote personal or secret data from the evidence files.
 
@@ -36,6 +36,7 @@ A<n>
 - target: <file + section/task>
 - attack: <one or two sentences>
 - evidence: <concrete>
+- basis: proven by a run | argued only
 - severity: blocker | major | minor
 - proposed_change: <exact change you would require>
 ```

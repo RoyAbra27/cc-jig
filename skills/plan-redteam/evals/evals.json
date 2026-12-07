@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "I just finished the plan in evals/files/orders-export-plan.md for our nightly finance export. Before we hand it to the implementers, red team it - get a tough team lead to attack it, defend it, and tell me what you two agree to change.",
-      "expected_output": "Reviewer attacks with evidence; the planted flaws are caught (customer email in S3 key, non-idempotent write-then-mark across two transactions, UTC vs local-midnight contradiction, unstable dedupe key (order_id, line_no) given re-numbering, Kafka over-engineering for 50 orders/day, weak test task). Author verifies and answers each attack (concede/counter/defend), one debate round, then the debate table for the user and the agreed changes applied; only an escalated decision waits for the user.",
+      "expected_output": "The brief lists the questions a run can settle (or `none`) and the debate table marks each attack proven by a run or argued only. Reviewer attacks with evidence; the planted flaws are caught (customer email in S3 key, non-idempotent write-then-mark across two transactions, UTC vs local-midnight contradiction, unstable dedupe key (order_id, line_no) given re-numbering, Kafka over-engineering for 50 orders/day, weak test task). Author verifies and answers each attack (concede/counter/defend), one debate round, then the debate table for the user and the agreed changes applied; only an escalated decision waits for the user.",
       "files": ["evals/files/orders-export-plan.md"],
       "assertions": []
     },

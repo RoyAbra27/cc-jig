@@ -15,6 +15,7 @@ Write the reviewer's whole input. It never sees the conversation, so everything 
 - **Evidence it may check:** sample data, the code paths the plan touches, and a scratch directory for read-only scripts. Say which files hold personal or secret data and must never be quoted.
 - **Fixed requirements:** the decisions the user already made, one line each, so the reviewer attacks the plan's execution of them rather than re-arguing them. It may still flag one that is impossible or contradicts another.
 - **User conventions** the plan must follow (language, tooling, commit style, banned patterns).
+- **Questions a run can settle** (required; write `none` if there are none): every claim in the plan that a pilot, a prototype or a probe of the current tree can decide. Run each before dispatch and put the result in the brief.
 
 ### 2. Dispatch the reviewer
 Dispatch the `plan-redteam-lead` agent with the brief. Run it in the background and tell the user it is running. It returns at most 15 attacks, most severe first, in a fixed schema, plus what it tried and failed to break.
@@ -38,7 +39,7 @@ Do one round of debate. If the reviewer still insists on a point you have eviden
 
 ### 5. Show the user the debate
 Show:
-- one table: `# | attack (one line) | author answer | agreed outcome`, with blockers marked;
+- one table: `# | attack (one line) | proven by a run / argued only | author answer | agreed outcome`, with blockers marked;
 - one line on what the reviewer could not break;
 - any escalated decisions;
 - the size of the change list, and which files it touches.

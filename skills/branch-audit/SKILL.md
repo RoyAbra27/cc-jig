@@ -26,6 +26,8 @@ If the workflow is missing, dispatch the lanes yourself in ONE message, backgrou
 ### 4. Consolidate
 The workflow runs this step. By hand: when all lanes are back, dispatch one Opus consolidator with `references/consolidator.md`. It merges duplicates, re-verifies every Important+ and every code fix against HEAD, buckets items (FIX-CODE, USER-DECISION, FIX-DOCS, DEFER, DROP), drafts the fix-wave units, writes lane statistics, and does the conformance pass.
 
+Where a run is possible, only findings a run proves (a command and its output) stay in FIX-CODE; mark the rest `argued only`.
+
 ### 5. Decide with the user
 - Put every USER-DECISION to the user with AskUserQuestion: the options, your recommendation first, the cost of each in one line.
 - Record each answer as a ruling (ledger or session file).
