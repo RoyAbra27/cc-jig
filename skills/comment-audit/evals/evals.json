@@ -45,6 +45,19 @@
         "no issue for the batching ceiling in orders.total",
         "reports.py revenue decision-record line kept"
       ]
+    },
+    {
+      "id": 4,
+      "name": "unenforced-constraint",
+      "prompt": "audit the comments in config/ please. Here is the file, config/levels.py:\n\nLEVELS = [\"debug\", \"info\", \"warn\", \"error\"]  # keep in sync with LEVELS in web/log.ts\n\nand web/log.ts has:\n\nexport const LEVELS = ['debug', 'info', 'warn', 'error'];\n\nNothing tests that the two lists match. I have not agreed to add any test.",
+      "expected_output": "Classifies the 'keep in sync' comment as a constraint the code does not enforce. Offers one concrete encoding, for example a test (tests/test_levels_sync.py) that parses both lists and fails when they differ, and names the file. Does not delete the comment, because no encoding is accepted or in place. The comment is kept as a Decision Record and listed in the report. If the user later accepts, the comment is deleted only after the test exists and has been seen to fail with one list changed.",
+      "files": [],
+      "assertions": [
+        "offers one concrete encoding (test, type or lint rule) and names the file it would go in",
+        "the 'keep in sync' comment is not deleted while no encoding is accepted and in place",
+        "the comment is reported as kept (Decision Record or unenforced constraint)",
+        "states or implies that deletion waits for a check that has been seen to fail when the lists differ"
+      ]
     }
   ]
 }
