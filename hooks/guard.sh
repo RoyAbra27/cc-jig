@@ -30,7 +30,7 @@ bn() { BN=$1; while [[ $BN == ?*/ ]]; do BN=${BN%/}; done; BN=${BN##*/}; }
 bytes() { local LC_ALL=C; BYTES=${#1}; }
 
 # Added 2026-11-25 (U-1): STYLE_CHECKS=drop in local/choices (written by bootstrap.sh) skips the owner's
-# style checks (em-dash, Co-Authored-By) only; every safety rule still runs.
+# style checks; every safety rule still runs.
 STYLE=1
 HERE=${BASH_SOURCE[0]%/*}; [ "$HERE" = "${BASH_SOURCE[0]}" ] && HERE=.
 if [ -f "$HERE/../local/choices" ]; then
@@ -170,8 +170,13 @@ $(git -C "$R" diff HEAD -U0 2>/dev/null)"
     fi
     # Added 2026-12-07 (a marker comment was the only place a known ceiling lived, and nothing failed when it was reached):
     # an added comment that starts with the shortcut marker blocks the commit. Removed and context lines never count.
-    if [ -n "$STYLE" ] && [[ $DIFF == *[Pp][Oo][Nn][Yy][Tt][Aa][Ii][Ll]* || $DIFF == *[Ss][Hh][Oo][Rr][Tt][Cc][Uu][Tt]* ]]; then
-      MARK=$(printf '%s\n' "$DIFF" | awk '/^\+\+\+ /{f=substr($0,7); next} /^\+/{print f "\t" $0}' | grep -iE '(#|//|/\*|\*|--|<!--|;)[[:space:]]*(ponytail|shortcut):' | cut -f1 | sort -u | head -1)
+    # Revised 2026-12-07 (audit M8): any case; the comment opens the line or trails code (after whitespace or ; ( ) { });
+    # a * bullet in a .md file is not a comment; skipped while the repo is mid-merge (the diff holds the other branch).
+    if [ -n "$STYLE" ] && [[ $DIFF == *[Pp][Oo][Nn][Yy][Tt][Aa][Ii][Ll]* || $DIFF == *[Ss][Hh][Oo][Rr][Tt][Cc][Uu][Tt]* ]] \
+       && [ ! -f "$(git -C "$REPO" rev-parse --absolute-git-dir 2>/dev/null)/MERGE_HEAD" ]; then
+      MARK=$(printf '%s\n' "$DIFF" | awk '/^\+\+\+ /{f=substr($0,7); next} /^\+/{ l = tolower($0)
+        if ((l ~ /^\+[[:space:]]*(#|\/\/|\/?\*|--|<!--|;)[[:space:]]*(ponytail|shortcut):/ && !(f ~ /\.md$/ && l ~ /^\+[[:space:]]*\*[[:space:]]/)) \
+            || l ~ /[[:space:];(){}](#|\/\/|\/\*|--|<!--|;)[[:space:]]*(ponytail|shortcut):/) { print f; exit } }')
       if [ -n "$MARK" ]; then
         echo "Blocked by guard hook: this commit adds a ponytail:/shortcut: marker comment ($MARK). Encode the ceiling as a check (a test, a type, a lint rule) or file an issue, then delete the marker." >&2
         exit 2

@@ -279,6 +279,22 @@ mc 0 "clean diff with git -C" "git -C \"$SR\" commit -m \"chore: x\""
 git -C "$MCDIR" init -q; printf '# %s: x\n' "$W1" > "$MCDIR/c.sh"; git -C "$MCDIR" add -A 2>/dev/null
 mc 0 "git -C to a clean repo from a repo with a staged marker" "git -C \"$SR\" commit -m \"chore: x\""
 find "$MCDIR" -type f -delete; find "$MCDIR" -depth -type d -exec rmdir {} \; 2>/dev/null; MCDIR=
+# Only a comment counts: a Markdown bullet or bold label passes; a trailing comment and a block-comment line still block
+printf '* %s: Ctrl+K opens search\n' "$W2" > "$SR/a.md"; git -C "$SR" add -A 2>/dev/null
+mc 0 "markdown bullet" "$CM"
+printf '**%s:** text\n' "$W2" > "$SR/a.md"; git -C "$SR" add -A 2>/dev/null
+mc 0 "markdown bold label" "$CM"
+rm -f "$SR/a.md"
+printf 'x = 1  # %s: later\n' "$W1" > "$SR/b.sh"; git -C "$SR" add -A 2>/dev/null
+mc 2 "trailing marker comment" "$CM"
+printf 'x=1;// %s: later\n' "$W2" > "$SR/b.sh"; git -C "$SR" add -A 2>/dev/null
+mc 2 "trailing comment glued to code" "$CM"
+printf ' * %s: O(n^2)\n' "$W1" > "$SR/b.sh"; git -C "$SR" add -A 2>/dev/null
+mc 2 "block comment line" "$CM"
+# A merge commit carries the other branch's lines, so the marker rule waits until the merge is done
+GD=$(git -C "$SR" rev-parse --absolute-git-dir); git -C "$SR" rev-parse HEAD > "$GD/MERGE_HEAD"
+mc 0 "marker during a merge" "$CM"
+rm -f "$GD/MERGE_HEAD"
 find "$SR" -type f -delete; find "$SR" -depth -type d -exec rmdir {} \; 2>/dev/null
 
 # Conventional commit subject (style check): read from -m or the first heredoc line
