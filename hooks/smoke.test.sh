@@ -157,5 +157,22 @@ find "$WR" -type f -delete 2>/dev/null; find "$WR" -depth -type d -exec rmdir {}
 # fix-mining export and tally on a throwaway repo (the check builds its own temp repo)
 bash "$DIR/../scripts/fix-mining/selfcheck.sh" || FAIL=1
 
+# ab-setup.sh --dry-run: one-run verdict, own temp folder only, pilot runs every task, errored rows stay out of the median
+AB=$(mktemp -d); mkdir "$AB/cfg"
+ab() { AB_ROOT="$AB/root" CLAUDE_CONFIG_DIR="$AB/cfg" bash "$DIR/../scripts/ab-setup.sh" --dry-run "$@" 2>/dev/null; }
+mkdir "$AB/root"
+out=$(ab --runs 1 --tasks "bug" --no-pilot)
+printf '%s' "$out" | grep -q 'no spread (1 run)' && ! printf '%s' "$out" | grep -q 'gap outside' || { echo "FAIL ab-setup.sh --runs 1 verdict: $out"; FAIL=1; }
+[ -z "$(find "$AB/cfg" "$AB/root" -mindepth 1)" ] || { echo "FAIL ab-setup.sh --dry-run left files: $(find "$AB/cfg" "$AB/root" -mindepth 1)"; FAIL=1; }
+m1=$(printf '%s' "$out" | grep '^mapping:'); m2=$(ab --runs 1 --tasks "bug" --no-pilot | grep '^mapping:')
+[ -n "$m1" ] && [ "$m1" != "$m2" ] || { echo "FAIL ab-setup.sh two runs share one map file: $m1 / $m2"; FAIL=1; }
+out=$(ab --runs 1 --tasks "bait bug"); rc=$?
+{ [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'pilot ok'; } || { echo "FAIL ab-setup.sh pilot stopped though vanilla failed a task (exit $rc): $out"; FAIL=1; }
+AB_STUB_PASS="vanilla:1" ab --runs 1 --tasks "bait bug" >/dev/null; [ $? -eq 3 ] || { echo "FAIL ab-setup.sh pilot did not exit 3 when vanilla passes every task"; FAIL=1; }
+out=$(AB_STUB_ERR="full:bug full:feature" ab --runs 1 --tasks "bug feature refactor" --no-pilot)
+printf '%s' "$out" | grep -q '^full: .*errored 2.*median tokens 150,' || { echo "FAIL ab-setup.sh errored rows enter the token median: $out"; FAIL=1; }
+grep -q 'ab-vanilla' "$DIR/../scripts/ab-setup.sh" && { echo "FAIL ab-setup.sh names the vanilla config folder after its arm"; FAIL=1; }
+find "$AB" -type f -delete 2>/dev/null; find "$AB" -depth -type d -exec rmdir {} \; 2>/dev/null
+
 [ "$FAIL" -eq 0 ] && echo "smoke: all cases pass"
 exit "$FAIL"
