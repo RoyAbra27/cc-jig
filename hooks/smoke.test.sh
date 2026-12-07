@@ -154,5 +154,8 @@ printf '%s\n' "$out" | grep -q 'my_fix_repo.3.1.33%' || { echo "FAIL weekly-revi
 printf '%s\n' "$out" | grep -q '^product.1.' || { echo "FAIL weekly-review.sh did not map C:\\my_repo to its project dir: $out"; FAIL=1; }
 find "$WR" -type f -delete 2>/dev/null; find "$WR" -depth -type d -exec rmdir {} \; 2>/dev/null
 
+# fix-mining export and tally on a throwaway repo (the check builds its own temp repo)
+bash "$DIR/../scripts/fix-mining/selfcheck.sh" || FAIL=1
+
 [ "$FAIL" -eq 0 ] && echo "smoke: all cases pass"
 exit "$FAIL"

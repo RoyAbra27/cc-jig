@@ -16,7 +16,7 @@ for p in sorted(glob.glob(os.path.join(bdir, "batch-*.md"))):
     for part in open(p, encoding="utf-8").read().split("## COMMIT ")[1:]:
         blocks[part.split("\n", 1)[0].strip()] = norm(part)
 
-det = {r["sha"]: r for r in csv.DictReader(open(os.path.join(bdir, "fixes.tsv"), encoding="utf-8"), delimiter="\t")}
+det = {r["sha"]: r for r in csv.DictReader(open(os.path.join(bdir, "fixes.tsv"), encoding="utf-8"), delimiter="\t", quoting=csv.QUOTE_NONE)}
 
 
 def adate(sha):
@@ -41,7 +41,10 @@ for line in open(rows_path, encoding="utf-8"):
         ok = any(norm(x) in blocks.get(sha, "") for x in frags)
     if not ok:
         missing_quotes.append(sha)
-    d = det[sha]
+    d = det.get(sha)
+    if d is None:
+        print("unknown sha (not in fixes.tsv):", sha)
+        continue
     fdate = adate(sha)
     if d["origin_sha"] == "-":
         age = "no origin"

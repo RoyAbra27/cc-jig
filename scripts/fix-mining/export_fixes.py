@@ -1,8 +1,10 @@
 """Read-only on the repo: export each fix commit (message, diff, and where the lines it changes came from)
 into batch files for classification, plus a TSV of the deterministic fields.
-Usage: export_fixes.py <repo> <outdir> <batch size> [version file] [version pattern]
-The last two count releases between a change and its fix (a line matching the pattern changed in that file),
-e.g. app/build.gradle.kts versionName, or package.json '"version"'. Without them the count is 0."""
+Usage: export_fixes.py <repo> <outdir> <batch size> [version file] [version pattern] [window days]
+A fix commit is one whose subject starts with "fix" as a word (the same test as weekly-review.sh).
+The version pair counts releases between a change and its fix (a line matching the pattern changed in that file),
+e.g. app/build.gradle.kts versionName, or package.json '"version"'. Without them the count is 0.
+The window is how many days back to look (default 60). Dates are author dates."""
 import collections, datetime, os, re, subprocess, sys
 
 if len(sys.argv) < 4 or sys.argv[1] in ("-h", "--help"):
@@ -11,6 +13,7 @@ if len(sys.argv) < 4 or sys.argv[1] in ("-h", "--help"):
 repo, outdir, bsize = sys.argv[1], sys.argv[2], int(sys.argv[3])
 VERSION_FILE = sys.argv[4] if len(sys.argv) > 4 else None
 VERSION_PATTERN = sys.argv[5] if len(sys.argv) > 5 else "version"
+WINDOW = sys.argv[6] if len(sys.argv) > 6 else "60"
 CODE = re.compile(r"\.(kt|java|xml|kts|gradle|pro|json|toml|properties|[cm]?[jt]sx?|py|sql|sh|ya?ml|css|html)$")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
@@ -20,18 +23,22 @@ def git(*args):
 
 
 def meta(sha):
-    h, d, s = git("show", "-s", "--format=%h%x09%cI%x09%s", sha).strip().split("\t", 2)
+    h, d, s = git("show", "-s", "--format=%h%x09%aI%x09%s", sha).strip().split("\t", 2)
     return h, datetime.datetime.fromisoformat(d), s
 
 
-shas = git("log", "--since=60 days ago", "--no-merges", "-i", "--grep=^fix", "--reverse", "--pretty=%H").split()
+shas = []
+for line in git("log", f"--since={WINDOW} days ago", "--no-merges", "--reverse", "--pretty=%H%x09%s").splitlines():
+    sha, _, subj = line.partition("\t")
+    if re.match(r"fix\b", subj, re.I):
+        shas.append(sha)
 rows, blocks = [], []
 for sha in shas:
     h, when, subject = meta(sha)
     body = git("show", "-s", "--format=%b", sha).strip()
     files = [l.split("\t") for l in git("diff-tree", "--no-commit-id", "-r", "--numstat", sha).splitlines() if l]
     code_files = [f[2] for f in files if f[0] != "-" and CODE.search(f[2])]
-    test_only = bool(code_files) and all(re.search(r"/(test|androidTest)/", f) for f in code_files)
+    test_only = bool(code_files) and all(re.search(r"(^|/)(tests?|androidTest|__tests__)/|\.(test|spec)\.", f) for f in code_files)
     blamed = collections.Counter()
     added = removed = 0
     for f in code_files:
