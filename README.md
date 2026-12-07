@@ -70,8 +70,9 @@ Third-party skills are installed from upstream by `scripts/install-skills.sh`, n
 | security-audit | [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill) | MIT |
 | codebase-design, improve-codebase-architecture, grilling, domain-modeling, to-tickets, wizard | [mattpocock/skills](https://github.com/mattpocock/skills) | MIT |
 | android-material3-design-system, android-viewsystem-foundations | [krutikJain/android-agent-skills](https://github.com/krutikJain/android-agent-skills) | MIT |
+| brainstorming, writing-plans, subagent-driven-development | [obra/superpowers](https://github.com/obra/superpowers) | MIT |
 
-Plugins: [superpowers](https://github.com/obra/superpowers), [ponytail](https://github.com/DietrichGebert/ponytail), [claude-hud](https://github.com/jarrodwatts/claude-hud), [hyperframes](https://github.com/heygen-com/hyperframes) and the official Claude plugins. The git guardrails in `guard.sh` are adapted from mattpocock/skills.
+Plugins: [ponytail](https://github.com/DietrichGebert/ponytail), [claude-hud](https://github.com/jarrodwatts/claude-hud), [hyperframes](https://github.com/heygen-com/hyperframes) and the official Claude plugins. The git guardrails in `guard.sh` are adapted from mattpocock/skills.
 
 ## License
 

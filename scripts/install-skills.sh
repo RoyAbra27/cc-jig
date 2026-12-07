@@ -22,6 +22,9 @@ CATALOG=(
   "domain-modeling|GLOSSARY.md and ADRs while designing (mattpocock)|$sk mattpocock/skills --skill domain-modeling ${T[*]}"
   "to-tickets|plan to dependency-ordered tickets (mattpocock)|$sk mattpocock/skills --skill to-tickets ${T[*]}"
   "wizard|guided bash scripts for manual steps (mattpocock)|$sk mattpocock/skills --skill wizard ${T[*]}"
+  "brainstorming|turn an idea into a design before building (superpowers)|$sk obra/superpowers --skill brainstorming ${T[*]}"
+  "writing-plans|multi-step implementation plans (superpowers)|$sk obra/superpowers --skill writing-plans ${T[*]}"
+  "subagent-driven-development|run a plan task by task with subagents (superpowers)|$sk obra/superpowers --skill subagent-driven-development ${T[*]}"
   "android-material3-design-system|Material 3 theming for Android|$sk krutikJain/android-agent-skills --skill android-material3-design-system ${T[*]}"
   "android-viewsystem-foundations|XML layouts, Fragments, classic Android UI|$sk krutikJain/android-agent-skills --skill android-viewsystem-foundations ${T[*]}"
 )

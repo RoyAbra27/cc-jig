@@ -1,6 +1,6 @@
 ---
 name: debugging-protocol
-description: The user's debugging rules - scale the process by risk, the repro gate, the ranked hypothesis ledger, the two-attempt loop bound, and DEBUG_MODE probes. Use whenever a bug, failing test, crash, regression or "it doesn't work" report comes up, or a build, render or test you ran failed or looks wrong, before proposing a cause or editing code, alongside superpowers:systematic-debugging.
+description: The user's debugging rules - scale the process by risk, the repro gate, the ranked hypothesis ledger, the two-attempt loop bound, and DEBUG_MODE probes. Use whenever a bug, failing test, crash, regression or "it doesn't work" report comes up, or a build, render or test you ran failed or looks wrong, before proposing a cause or editing code.
 ---
 
 # Debugging protocol

@@ -1,6 +1,6 @@
 ---
 name: parallel-ticket-delivery
-description: Ship several independent tickets at once, each as its own PR, with one isolated worktree agent per ticket and the main session acting as the only coordinator the user talks to. Use when the user has 2+ independent tickets, issues or plan tasks and wants them delivered in parallel, says "ship these in parallel", "one PR each", "fan these out", or when a plan's tasks fall into waves of file-disjoint work. Not for one ticket (just do it or use the builder agent), not for tasks that share files or depend on each other (serialize them, or use superpowers:subagent-driven-development).
+description: Ship several independent tickets at once, each as its own PR, with one isolated worktree agent per ticket and the main session acting as the only coordinator the user talks to. Use when the user has 2+ independent tickets, issues or plan tasks and wants them delivered in parallel, says "ship these in parallel", "one PR each", "fan these out", or when a plan's tasks fall into waves of file-disjoint work. Not for one ticket (just do it or use the builder agent), not for tasks that share files or depend on each other (serialize them, or use subagent-driven-development).
 ---
 
 # Parallel Ticket Delivery

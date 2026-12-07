@@ -1,6 +1,6 @@
 ---
 name: testing-workflow
-description: The user's testing requirements and workflow - TDD, bug-repro-test-first, parameterized tests, and reusing project fixtures. Use whenever writing or modifying tests, adding a feature or service, or fixing a bug (any behavior change). Triggers - writing tests, spec files, TDD, bug fix, "add a test", jest, pytest, red-green-refactor. Complements superpowers:test-driven-development with these project-specific rules.
+description: The user's testing requirements and workflow - TDD, bug-repro-test-first, parameterized tests, and reusing project fixtures. Use whenever writing or modifying tests, adding a feature or service, or fixing a bug (any behavior change). Triggers - writing tests, spec files, TDD, bug fix, "add a test", jest, pytest, red-green-refactor.
 ---
 
 # Testing Workflow
