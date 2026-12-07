@@ -9,7 +9,7 @@ command -v jq >/dev/null || { echo "Blocked by guard hook: jq is not installed, 
 # Added 2026-11-25 (audit M21): input jq can't read, or without a tool name, fails closed (OK stays unset).
 # @sh quotes every value, so eval only assigns; a non-object tool_input reads as empty fields.
 OK=
-eval "$(jq -r --arg q "'" 'if .tool_name then ((.tool_input | objects) // {}) as $i | (if .tool_name == "Bash" or .tool_name == "PowerShell" then ($i.command // "" | tostring | gsub($q + "[^" + $q + "\n]*" + $q; "") | gsub("\"[^\"\n]*\"";"") | sub("\n+\\z";"")) else "" end) as $u | @sh "OK=1 TOOL=\(.tool_name | tostring) UNQUOTED=\($u) JOINED=\($u | gsub("\n";";") | gsub("[0-9]?>&[0-9]";"")) CMD=\($i.command // "" | tostring) NEW=\($i.content // $i.new_string // "" | tostring) FILE=\($i.file_path // "" | tostring) OLD=\($i.old_string // "" | tostring)" else empty end' 2>/dev/null)"
+eval "$(jq -r --arg q "'" 'if .tool_name then ((.tool_input | objects) // {}) as $i | (if .tool_name == "Bash" or .tool_name == "PowerShell" then ($i.command // "" | tostring | gsub($q + "[^" + $q + "\n]*" + $q + "|\"[^\"\n]*\"";"") | sub("\n+\\z";"")) else "" end) as $u | @sh "OK=1 TOOL=\(.tool_name | tostring) UNQUOTED=\($u) JOINED=\($u | gsub("\n";";") | gsub("[0-9]?>&[0-9]";"")) CMD=\($i.command // "" | tostring) NEW=\($i.content // $i.new_string // "" | tostring) FILE=\($i.file_path // "" | tostring) OLD=\($i.old_string // "" | tostring)" else empty end' 2>/dev/null)"
 [ "$OK" = 1 ] || { echo "Blocked by guard hook: unreadable hook input (not JSON, or no tool_name)." >&2; exit 2; }
 # $(...) used to drop trailing newlines from each value; keep that.
 CMD=${CMD%"${CMD##*[!$'\n']}"}; NEW=${NEW%"${NEW##*[!$'\n']}"}; FILE=${FILE%"${FILE##*[!$'\n']}"}; OLD=${OLD%"${OLD##*[!$'\n']}"}
@@ -56,7 +56,7 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
   esac
   # Widened 2026-11-25 (audit M6): split rm flags (-r -f, --recursive --force) and every force-push spelling
   # (-uf, +refspec, --force-with-lease: the user runs any force push).
-  if mi '(^|[[:space:];&|])rm[[:space:]]+-[a-z]*r[a-z]*f|[[:space:]]rm[[:space:]]+-[a-z]*f[a-z]*r|(^|[[:space:];&|])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)([[:space:]]|$)|(^|[[:space:];&|])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)([[:space:]]|$)|git[[:space:]]+push([[:space:]]+[^;&|]*)?[[:space:]](--force[a-z-]*([[:space:]]|=|$)|-[a-z]*f[a-z]*([[:space:]]|$)|\+[^[:space:];&|])' "$UNQUOTED" 'rm|push' \
+  if mi '(^|[[:space:];&|])rm[[:space:]]+-[a-z]*r[a-z]*f|(^|[[:space:];&|])rm[[:space:]]+-[a-z]*f[a-z]*r|(^|[[:space:];&|])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)([[:space:]]|$)|(^|[[:space:];&|])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)([[:space:]]|$)|git[[:space:]]+push([[:space:]]+[^;&|]*)?[[:space:]](--force[a-z-]*([[:space:]]|=|$)|-[a-z]*f[a-z]*([[:space:]]|$)|\+[^[:space:];&|])' "$UNQUOTED" 'rm|push' \
      || mi 'DROP[[:space:]]+(TABLE|DATABASE|SCHEMA)|TRUNCATE[[:space:]]+TABLE' "$CMD" 'DROP|TRUNCATE'; then
     echo "Blocked by guard hook: command matches a destructive pattern (rm -rf / git push --force / DROP|TRUNCATE). If this is truly intended, run it yourself in the terminal." >&2
     exit 2
@@ -84,7 +84,7 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
   # Added 2026-09-01 (ratchet): no bot attribution trailers in commits.
   # Narrowed 2026-09-02: `git commit` must start a command segment, so the strings inside a
   # quoted test script or heredoc do not trigger it.
-  if [ -n "$STYLE" ] && m '(^|&&|;|\|)[[:space:]]*git[[:space:]]+commit' "$CMD" commit && [[ ${CMD,,} == *co-authored-by* ]]; then
+  if [ -n "$STYLE" ] && m '(^|&&|;|\|)[[:space:]]*git[[:space:]]+commit' "$CMD" commit && [[ $CMD == *[Cc][Oo]-[Aa][Uu][Tt][Hh][Oo][Rr][Ee][Dd]-[Bb][Yy]* ]]; then
     echo "Blocked by guard hook: commit message contains a Co-Authored-By trailer. Re-run the commit without any bot attribution line (CLAUDE.md rule)." >&2
     exit 2
   fi
@@ -118,12 +118,20 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
   fi
   # Added 2026-09-02 (ratchet): no secret-shaped strings in what Claude commits.
   # ponytail: regex grep on the staged diff; swap for gitleaks if false negatives show up.
-  if m 'git[[:space:]]+commit' "$CMD" commit; then
+  # Revised 2026-12-07 (audit M6): git -C <repo> [options] commit scans <repo>'s staged diff (the -C must sit on the
+  # commit's own git, as written: no variables expanded); cd <repo> && git commit still scans the session cwd.
+  if m 'git[[:space:]]+([^;&|]*[[:space:]])?commit' "$CMD" commit; then
     SECRET_RE='(^|[^A-Za-z0-9_])(sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})|BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY'
-    DIFF=$(git diff --cached -U0 2>/dev/null)
+    REPO=. NL=$'\n'
+    RC="git[[:space:]]+-C[[:space:]]+(\"[^\"]+\"|'[^']+'|[^[:space:];&|]+)[[:space:]]+([^;&|$NL]*[[:space:]])?commit"
+    if [[ $CMD =~ $RC ]]; then
+      REPO=${BASH_REMATCH[1]}; REPO=${REPO#[\"\']}; REPO=${REPO%[\"\']}
+      [[ $REPO == '~'* ]] && REPO=$HOME${REPO#\~}
+    fi
+    DIFF=$(git -C "$REPO" diff --cached -U0 2>/dev/null)
     if m '(^|[[:space:]])(-[a-zA-Z]*a[a-zA-Z]*|--all)([[:space:]]|$)' "$CMD"; then
       DIFF="$DIFF
-$(git diff HEAD -U0 2>/dev/null)"
+$(git -C "$REPO" diff HEAD -U0 2>/dev/null)"
     fi
     # Revised 2026-11-25 (audit M10): name the files only; this stderr reaches the model, so never the line.
     HIT=$(printf '%s\n' "$DIFF" | awk '/^\+\+\+ /{f=substr($0,7); next} /^\+/{print f "\t" $0}' | grep -E "$SECRET_RE" | cut -f1 | sort -u | head -3)
@@ -145,8 +153,8 @@ $(git diff HEAD -U0 2>/dev/null)"
     fi
     # Added 2026-12-07 (a marker comment was the only place a known ceiling lived, and nothing failed when it was reached):
     # an added comment that starts with the shortcut marker blocks the commit. Removed and context lines never count.
-    if [ -n "$STYLE" ] && [[ $DIFF == *ponytail* || $DIFF == *shortcut* ]]; then
-      MARK=$(printf '%s\n' "$DIFF" | awk '/^\+\+\+ /{f=substr($0,7); next} /^\+/{print f "\t" $0}' | grep -E '(#|//|/\*|\*|--|<!--|;)[[:space:]]*(ponytail|shortcut):' | cut -f1 | sort -u | head -1)
+    if [ -n "$STYLE" ] && [[ $DIFF == *[Pp][Oo][Nn][Yy][Tt][Aa][Ii][Ll]* || $DIFF == *[Ss][Hh][Oo][Rr][Tt][Cc][Uu][Tt]* ]]; then
+      MARK=$(printf '%s\n' "$DIFF" | awk '/^\+\+\+ /{f=substr($0,7); next} /^\+/{print f "\t" $0}' | grep -iE '(#|//|/\*|\*|--|<!--|;)[[:space:]]*(ponytail|shortcut):' | cut -f1 | sort -u | head -1)
       if [ -n "$MARK" ]; then
         echo "Blocked by guard hook: this commit adds a ponytail:/shortcut: marker comment ($MARK). Encode the ceiling as a check (a test, a type, a lint rule) or file an issue, then delete the marker." >&2
         exit 2

@@ -25,6 +25,14 @@ check 2 'psql -c "DROP TABLE x"'
 check 2 'git commit -m "feat: x
 
 Co-Authored-By: Bot <b@x>"'
+check 2 'git commit -m "feat: x
+
+CO-AUTHORED-BY: Bot <b@x>"'
+check 2 'rm -fr build'
+check 2 'rm -fR build'
+check 0 'npm run perform -fr'
+# One left-to-right quote strip: an apostrophe inside two double-quoted strings must not hide the command between them
+check 2 "echo \"it's\" ; rm -rf ~/x ; echo \"don't\""
 
 check 2 'git reset --hard HEAD~1'
 check 2 'git clean -fd'
@@ -224,7 +232,7 @@ rm -rf "$SR"
 # The words are built from parts so this file's own diff holds no comment opener followed by a marker.
 W1='ponytail'; W2='shortcut'
 mc() {  # want label command [guard]: run the guard on a commit command inside $SR
-  msg=$(cd "$SR" && jq -n --arg c "$3" '{tool_name: "Bash", tool_input: {command: $c}}' | env -u CLAUDE_JOB_DIR bash "${4:-$GA}" 2>&1)
+  msg=$(cd "${MCDIR:-$SR}" && jq -n --arg c "$3" '{tool_name: "Bash", tool_input: {command: $c}}' | env -u CLAUDE_JOB_DIR bash "${4:-$GA}" 2>&1)
   [ $? -eq "$1" ] || { echo "FAIL marker (want $1): $2"; FAIL=1; }
 }
 CM='git commit -m "chore: x"'
@@ -251,6 +259,15 @@ $GIT -C "$SR" commit -q --no-verify -m "chore: clean" 2>/dev/null
 printf 'x=1\n# %s: global lock\n' "$W1" > "$SR/a.sh"
 mc 2 "unstaged marker with commit -a" 'git commit -am "chore: x"'
 mc 0 "unstaged marker without -a" "$CM"
+printf 'x=1\n' > "$SR/a.sh"
+printf '# %s: x\n' 'Pony''tail' > "$SR/b.sh"; git -C "$SR" add -A 2>/dev/null
+mc 2 "capitalised marker" "$CM"
+# git -C <repo> commit scans that repo's staged diff, from any cwd
+MCDIR=$(mktemp -d)
+mc 2 "marker with git -C" "git -C \"$SR\" commit -m \"chore: x\""
+printf 'y=1\n' > "$SR/b.sh"; git -C "$SR" add -A 2>/dev/null
+mc 0 "clean diff with git -C" "git -C \"$SR\" commit -m \"chore: x\""
+rmdir "$MCDIR"; MCDIR=
 find "$SR" -type f -delete; find "$SR" -depth -type d -exec rmdir {} \; 2>/dev/null
 
 # Conventional commit subject (style check): read from -m or the first heredoc line
