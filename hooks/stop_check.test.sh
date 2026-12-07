@@ -12,7 +12,13 @@ edit() { jq -cn --arg i "$1" --arg f "$2" '{type:"assistant",isSidechain:false,m
 write() { jq -cn --arg i "$1" --arg f "$2" '{type:"assistant",isSidechain:false,message:{role:"assistant",content:[{type:"tool_use",id:$i,name:"Write",input:{file_path:$f,content:"x"}}]}}'; }
 bashc() { jq -cn --arg i "$1" --arg c "$2" '{type:"assistant",isSidechain:false,message:{role:"assistant",content:[{type:"tool_use",id:$i,name:"Bash",input:{command:$c}}]}}'; }
 result() { jq -cn --arg i "$1" --argjson e "$2" '{type:"user",isSidechain:false,message:{role:"user",content:[{type:"tool_result",tool_use_id:$i,content:"out",is_error:$e}]}}'; }
-bounced() { jq -cn --arg t "$1" '{type:"user",isSidechain:false,isMeta:true,message:{role:"user",content:("Stop hook feedback:\n" + $t)}}'; }
+bounced() { jq -cn --arg t "$1" '{type:"user",isSidechain:false,isMeta:true,rowSource:"hook",message:{role:"user",content:("Stop hook feedback:\n" + $t)}}'; }
+meta() { jq -cn --arg t "$1" '{type:"user",isSidechain:false,isMeta:true,message:{role:"user",content:$t}}'; }
+bgc() { bashc "$1" "$2" | jq -c '.message.content[0].input.run_in_background = true'; }
+# a background task's completion notice: <id> <exit code>; turn-starting user record or mid-turn queued command
+notice_text() { printf '<task-notification>\n<task-id>t1</task-id>\n<tool-use-id>%s</tool-use-id>\n<status>completed</status>\n<summary>Background command "suite" completed (exit code %s)</summary>\n</task-notification>' "$1" "$2"; }
+notified() { jq -cn --arg t "$(notice_text "$1" "$2")" '{type:"user",isSidechain:false,origin:{kind:"task-notification"},message:{role:"user",content:$t}}'; }
+queued() { jq -cn --arg t "$(notice_text "$1" "$2")" '{type:"attachment",isSidechain:false,attachment:{type:"queued_command",prompt:$t,commandMode:"task-notification"}}'; }
 said() { jq -cn '{type:"assistant",isSidechain:false,message:{role:"assistant",content:[{type:"text",text:"No check applies: fixtures."}]}}'; }
 
 # case <want block|ok> <name> <transcript lines...>; stop_hook_active comes from $ACTIVE
@@ -68,6 +74,14 @@ B="Code changed after the last passing check (a.ts). Run the project's check."
 case_ ok "edits already bounced once, then a task notification" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(result e1 false)" "$(bounced "$B")" "$(said)" "$(user '<task-notification>done</task-notification>')"
 case_ block "an edit after the earlier bounce" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bounced "$B")" "$(said)" "$(user '<task-notification>done</task-notification>')" "$(edit e2 /p/src/b.ts)" "$(result e2 false)"
 case_ block "another Stop hook's feedback is no boundary" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bounced "Impeccable: fix the contrast.")" "$(said)"
+case_ block "bounce text quoted in a meta record that is not hook feedback" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(meta "Earlier: $B")" "$(said)"
+case_ ok "background check passed, turn-starting notice" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)" "$(notified b1 0)"
+case_ ok "background check passed, mid-turn notice" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)" "$(queued b1 0)"
+case_ block "background check failed" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)" "$(notified b1 1)"
+case_ block "background non-check passed" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'sleep 5')" "$(result b1 false)" "$(notified b1 0)"
+case_ block "notice for another tool id" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)" "$(notified b9 0)"
+case_ block "edit while the background check ran" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)" "$(edit e2 /p/src/b.ts)" "$(notified b1 0)"
+case_ block "background check still running" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)"
 ACTIVE=true case_ ok "stop_hook_active true" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(result e1 false)"
 
 for c in 'npm test' 'npx vitest run' 'pytest -q' './gradlew testDebugUnitTest' 'bash hooks/x.test.sh' 'cargo test' 'go test ./...' 'cd app && npm run verify:core' 'uv run pytest -q' 'claude plugin validate .'; do check_clears "$c"; done

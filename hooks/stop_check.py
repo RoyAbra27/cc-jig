@@ -14,6 +14,7 @@ CHECK = re.compile(
 CODE = re.compile(r"\.(tsx?|[cm]?jsx?|py|kts?|java|gradle|sh|rs|go|swift|cs|rb|php|c|cc|cpp|h|sql)$", re.I)
 CHUNK = 1 << 18
 BOUNCE = "Code changed after the last passing check"
+DONE = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>.*?<summary>[^<]*\(exit code 0\)</summary>", re.S)
 
 
 def is_check(command):
@@ -61,7 +62,17 @@ def own_bounce(rec):
     """This gate's earlier feedback: the edits before it were sent back once already, so a turn that
     a task notification starts does not send them back again."""
     c = (rec.get("message") or {}).get("content")
-    return rec.get("type") == "user" and rec.get("isMeta") is True and isinstance(c, str) and BOUNCE in c
+    return (rec.get("type") == "user" and rec.get("isMeta") is True and isinstance(c, str)
+            and c.startswith("Stop hook feedback:") and BOUNCE in c)
+
+
+def notice(rec):
+    """Text of a background task's notice: a user record that starts a turn, or a command queued mid-turn."""
+    a = rec.get("attachment") or {}
+    if rec.get("type") == "attachment" and a.get("type") == "queued_command":
+        return str(a.get("prompt") or "")
+    c = (rec.get("message") or {}).get("content")
+    return c if rec.get("type") == "user" and isinstance(c, str) else ""
 
 
 def last_turn(path):
@@ -83,7 +94,7 @@ def last_turn(path):
                     continue
                 if not (raw[:1] == b"{" and raw[-1:] == b"}"):
                     raise ValueError("broken line")
-                if b'"type":"user"' not in raw and b'"type":"assistant"' not in raw:
+                if b'"type":"user"' not in raw and b'"type":"assistant"' not in raw and b'"type":"queued_command"' not in raw:
                     continue
                 rec = json.loads(raw)
                 if rec.get("isSidechain"):
@@ -97,8 +108,14 @@ def last_turn(path):
 
 
 def unchecked_files(records):
-    files, checks = [], set()
+    # files: (edit number, path); bg: id of a background check -> edit number when it started,
+    # so its passing notice clears only the edits made before it ran
+    files, checks, bg, n = [], set(), {}, 0
     for rec in records:
+        m = DONE.search(notice(rec))
+        if m and m.group(1) in bg:
+            start = bg.pop(m.group(1))
+            files = [f for f in files if f[0] >= start]
         c = (rec.get("message") or {}).get("content")
         if not isinstance(c, list):
             continue
@@ -110,12 +127,16 @@ def unchecked_files(records):
                 if b.get("name") in ("Edit", "Write", "NotebookEdit"):
                     fp = str(inp.get("file_path") or inp.get("notebook_path") or "")
                     if counts(fp):
-                        files.append(fp)
-                elif b.get("name") in ("Bash", "PowerShell") and not inp.get("run_in_background") and is_check(str(inp.get("command", ""))):
-                    checks.add(b.get("id"))
+                        files.append((n, fp))
+                        n += 1
+                elif b.get("name") in ("Bash", "PowerShell") and is_check(str(inp.get("command", ""))):
+                    if inp.get("run_in_background"):
+                        bg[b.get("id")] = n
+                    else:
+                        checks.add(b.get("id"))
             elif b.get("type") == "tool_result" and b.get("tool_use_id") in checks and b.get("is_error") is not True:
                 files = []
-    return files
+    return [fp for _, fp in files]
 
 
 def main():
