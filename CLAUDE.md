@@ -31,7 +31,7 @@
 - **Blocked steps (added 2026-10-29):** do every step the guard hook or auto mode allows first, then give the blocked ones (push, deletes, DROP, bucket locks, hook edits) as one numbered `!` block at the end, with preconditions. Never chain a blockable command onto other work, including as a separate tool call in the same message: the other calls still run when it is refused (tightened 2026-12-02). Before offering a step that discards work (`reset --hard`, `branch -D`, `checkout -- .`, force push), run `git status` and `git log` on that repo and say what it would drop (added 2026-11-18)
 
 ## Ratchet (added 2026-09-01)
-- Every repeated correction becomes permanent infrastructure, fixed at the strongest layer available: in-chat correction < CLAUDE.md rule < hook/linter that blocks it (~/.claude/hooks/guard.sh). If I correct the same mistake a 3rd time, propose the hook conversion - the 4th time should never happen- New rules added to this file get a date (YYYY-MM-DD). On review, delete rules a hook now enforces and reconcile contradictions (added 2026-09-02)
+- Every repeated correction becomes permanent infrastructure, fixed at the strongest layer available: architecture > types > a lint or CI check whose error names the fix > a test > a hook > a rule. If I correct the same mistake a 3rd time, propose the conversion - the 4th time should never happen- New rules added to this file get a date (YYYY-MM-DD). On review, delete rules a hook now enforces and reconcile contradictions (added 2026-09-02)
 
 ## Routing (added 2026-09-02)
 - Adding a skill or agent: decide on its `~/.claude/hooks/skill-router.md` row in the same change (`hooks/text.test.sh` catches a renamed or removed one).
