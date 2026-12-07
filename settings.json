@@ -161,7 +161,8 @@
           {
             "type": "command",
             "command": "bash -c 'P=$(command -v python || command -v python3) || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/stop_check.py\"'",
-            "timeout": 10
+            "timeout": 10,
+            "statusMessage": "stop check"
           }
         ]
       }

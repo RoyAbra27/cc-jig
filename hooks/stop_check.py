@@ -23,9 +23,9 @@ def is_check(command):
         return False
     if re.search(r"\bset\s+-\w*o\s+pipefail\b", first):
         return True
-    own = re.sub(r"'[^']*'|\"[^\"]*\"", "", first[m.end(1):])
-    own = re.split(r";|&&|\|\|", own)[0]
-    return "|" not in own
+    parts = re.split(r"(;|&&|\|\|)", re.sub(r"'[^']*'|\"[^\"]*\"", "", first[m.end(1):]))
+    # After the check only `&&` keeps its exit status: `; echo done` and `|| true` report something else.
+    return "|" not in parts[0] and all(sep == "&&" for sep in parts[1::2])
 
 
 def counts(path):
@@ -43,7 +43,8 @@ def real_user(rec):
         return False
     c = (rec.get("message") or {}).get("content")
     if isinstance(c, str):
-        return c.lstrip()[:1] != "<" and c.strip() != ""
+        s = c.lstrip()
+        return s != "" and (s[:1] != "<" or s.startswith(("<command-name>", "<command-message>")))
     if isinstance(c, list):
         return any(
             isinstance(b, dict) and b.get("type") == "text" and b.get("text", "").lstrip()[:1] not in ("<", "")
@@ -99,7 +100,7 @@ def unchecked_files(records):
                     fp = str(inp.get("file_path") or inp.get("notebook_path") or "")
                     if counts(fp):
                         files.append(fp)
-                elif b.get("name") == "Bash" and not inp.get("run_in_background") and is_check(str(inp.get("command", ""))):
+                elif b.get("name") in ("Bash", "PowerShell") and not inp.get("run_in_background") and is_check(str(inp.get("command", ""))):
                     checks.add(b.get("id"))
             elif b.get("type") == "tool_result" and b.get("tool_use_id") in checks and b.get("is_error") is not True:
                 files = []

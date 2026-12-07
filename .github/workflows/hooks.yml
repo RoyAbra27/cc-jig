@@ -53,7 +53,7 @@ jobs:
           for f in hooks/*.sh scripts/*.sh skills/*/scripts/*.sh bootstrap.sh update.sh; do bash -n "$f" || exit 1; done
           jq empty settings.json
           PY=$(command -v python || command -v python3)
-          "$PY" -m py_compile hooks/*.py scripts/*.py skills/*/scripts/*.py && "$PY" scripts/loop-metrics.py --help
+          "$PY" -m py_compile hooks/*.py scripts/*.py scripts/fix-mining/*.py skills/*/scripts/*.py && "$PY" scripts/loop-metrics.py --help
       # the plan only: no installs, no Claude Code login needed
       - name: bootstrap plan
         working-directory: ${{ runner.temp }}/home/.claude
@@ -67,3 +67,4 @@ jobs:
           bash hooks/costly_loop.test.sh
           bash hooks/update.test.sh
           bash hooks/no-questions.test.sh
+          bash hooks/stop_check.test.sh
