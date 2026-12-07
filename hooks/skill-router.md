@@ -1,10 +1,10 @@
 ## Skill and agent router
 
-When a situation below applies, use the listed skill or agent and say so in one line: "Using <name> to <purpose>". Process skills (brainstorming, debugging, consult, buy-vs-build) come before implementation. A quick question, lookup, or summary needs no skill. A skill named here but missing from your skill list: Read `~/.claude/skills/<name>/SKILL.md` and follow it.
+When a situation below applies, use the listed skill or agent and say so in one line: "Using <name> to <purpose>". Process skills (brainstorming, debugging, consult, buy-vs-build) come before implementation. A quick question, lookup, or summary needs no skill. A skill that a row, a rule or another skill names but your skill list lacks: Read `~/.claude/skills/<name>/SKILL.md` and follow it. A row marked user-invoked is only suggested.
 
 | Situation | Reach for |
 |---|---|
-| New feature, behavior change, "let's build X", "add an endpoint/module/flow" | `brainstorming` first; `buy-vs-build` the moment a known category appears; `testing-workflow` (spec first) before implementation |
+| New feature, behavior change, "let's build X", "add an endpoint/module/flow" | `brainstorming` first; `buy-vs-build` the moment a known category appears; `testing-workflow` (failing-first check) before implementation |
 | Bug, failing test, unexpected behavior, "it doesn't work", "why is X happening/playing/showing", or a build, render or test I ran failed or looks wrong | `debugging-protocol` first (scaled by risk); then `testing-workflow` (failing repro test) |
 | A written spec or implementation plan is finished and about to be executed (including a plan agreed in chat that adds or changes hooks, settings or CLAUDE.md), or the user says "red team", "attack/poke holes in this plan", "team lead review" | `plan-redteam` (it dispatches `plan-redteam-lead`, then you defend each attack with evidence); `plan-redteam-gate.sh` blocks ExitPlanMode without it |
 | The user says "reflect", "what went wrong", "learn from this session" | `/reflect` (the final `/save-session` runs it too) |

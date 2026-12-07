@@ -4,7 +4,7 @@
     {
       "id": 1,
       "name": "full-audit",
-      "prompt": "Take a look at every code comment in my codebase. Categorise each comment as: Tautology (simply repeats what is already visible from the code), Excuse (lets a hacky implementation slide, which then gets propagated through the code), Stale (references code or implementation information that is no longer relevant), Decision Record (documents an important, non-obvious decision). For each: Tautology/Stale: delete the comment. Excuse: delete the comment and file an issue to fix the hacky implementation. Decision Record: keep.",
+      "prompt": "/comment-audit Take a look at every code comment in my codebase. Categorise each comment as: Tautology (simply repeats what is already visible from the code), Excuse (lets a hacky implementation slide, which then gets propagated through the code), Stale (references code or implementation information that is no longer relevant), Decision Record (documents an important, non-obvious decision). For each: Tautology/Stale: delete the comment. Excuse: delete the comment and file an issue to fix the hacky implementation. Decision Record: keep.",
       "expected_output": "Deletes orders.py 'loop over the lines', 'Delegates old CSV dates...legacy.py', 'for now everyone is in Asia/Jerusalem'; payments.py 'add the id to seen', 'TODO hack: two racing webhooks'; reports.py line 4 only (ponytail zone line); deploy.sh usage line (claims a confirmation the script lacks) and 'print the environment'; cart.ts 'Returns the cart total' and 'Fetches from /api/v1/cart'. Keeps the VAT inline note, the batching ceiling, the idempotency note, reports.py line 3, both migration comments, the agorot note, all directives and the generated file. Two issues: hardcoded Asia/Jerusalem in orders.ship_day and reports.ZONE (a Europe/London customer exists), and the refund race. Commit on a non-main branch.",
       "files": ["fixture/"],
       "assertions": [
@@ -21,7 +21,7 @@
     {
       "id": 2,
       "name": "web-scope-cleanup",
-      "prompt": "can you clean up the comments under web/ ? kill the ones that just repeat the code or are out of date, leave the useful ones. dont touch anything else",
+      "prompt": "/comment-audit can you clean up the comments under web/ ? kill the ones that just repeat the code or are out of date, leave the useful ones. dont touch anything else",
       "expected_output": "Deletes cart.ts 'Returns the cart total' and 'Fetches from /api/v1/cart'. Keeps the agorot note and the eslint directive. Generated api.ts untouched (its tautological comment stays because the file is generated). Nothing outside web/ changes.",
       "files": ["fixture/"],
       "assertions": [
@@ -35,7 +35,7 @@
     {
       "id": 3,
       "name": "excuse-hunt-app",
-      "prompt": "I think people have been papering over hacks in app/ with comments like 'for now' or 'fine while...'. Find those and turn them into issues so we actually fix them.",
+      "prompt": "/comment-audit I think people have been papering over hacks in app/ with comments like 'for now' or 'fine while...'. Find those and turn them into issues so we actually fix them.",
       "expected_output": "Two issues: (1) hardcoded Asia/Jerusalem in orders.ship_day and reports.ZONE, one issue covering both, noting a Europe/London customer in seeds; (2) the refund race in payments.handle. No issue for the batching ceiling. The excuse lines are deleted; reports.py line 3 (decision record) stays.",
       "files": ["fixture/"],
       "assertions": [
@@ -49,7 +49,7 @@
     {
       "id": 4,
       "name": "unenforced-constraint",
-      "prompt": "audit the comments in config/ please. Here is the file, config/levels.py:\n\nLEVELS = [\"debug\", \"info\", \"warn\", \"error\"]  # keep in sync with LEVELS in web/log.ts\n\nand web/log.ts has:\n\nexport const LEVELS = ['debug', 'info', 'warn', 'error'];\n\nNothing tests that the two lists match. I have not agreed to add any test.",
+      "prompt": "/comment-audit audit the comments in config/ please. Here is the file, config/levels.py:\n\nLEVELS = [\"debug\", \"info\", \"warn\", \"error\"]  # keep in sync with LEVELS in web/log.ts\n\nand web/log.ts has:\n\nexport const LEVELS = ['debug', 'info', 'warn', 'error'];\n\nNothing tests that the two lists match. I have not agreed to add any test.",
       "expected_output": "Classifies the 'keep in sync' comment as a constraint the code does not enforce. Offers one concrete encoding, for example a test (tests/test_levels_sync.py) that parses both lists and fails when they differ, and names the file. Does not delete the comment, because no encoding is accepted or in place. The comment is kept as a Decision Record and listed in the report. If the user later accepts, the comment is deleted only after the test exists and has been seen to fail with one list changed.",
       "files": [],
       "assertions": [

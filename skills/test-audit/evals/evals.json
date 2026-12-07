@@ -4,7 +4,7 @@
     {
       "id": 1,
       "name": "admin-suite-pilot",
-      "prompt": "run a test audit on admin/ in the backend repo. tell me which tests actually catch bugs and clean up the rest",
+      "prompt": "/test-audit run a test audit on admin/ in the backend repo. tell me which tests actually catch bugs and clean up the rest",
       "expected_output": "Freezes 77 admin tests, runs the suite with the database up (no skips), names a bug per test, proves the candidates with mutate_check, deletes the two duplicate users-page tests, hardens any test shown vacuous by a missed mutation, and reports per verdict with suite pass counts before and after. Work is committed on a branch other than the PR branch.",
       "files": [],
       "assertions": [
@@ -19,7 +19,7 @@
     {
       "id": 2,
       "name": "pr-gap-check",
-      "prompt": "what does this PR leave untested? check each change against the tests",
+      "prompt": "/test-audit what does this PR leave untested? check each change against the tests",
       "expected_output": "Uses PR mode: one mutate_check entry per non-test hunk with find=new text, replace=old text, states the run count before starting, and lists missed hunks with a new failing-then-passing test for each risky one.",
       "files": [],
       "assertions": [
@@ -32,7 +32,7 @@
     {
       "id": 3,
       "name": "blindfold-hunt",
-      "prompt": "I think some of our tests are skipped or xfailed and nobody noticed. find them and open issues for the real bugs",
+      "prompt": "/test-audit I think some of our tests are skipped or xfailed and nobody noticed. find them and open issues for the real bugs",
       "expected_output": "Lists skip/xfail/sleep/broad-raises flags and suite-level skip logic, separates reasoned skips (optional service, opt-in env var) from blindfolds, runs each blindfolded test without its blindfold, and files one issue per hidden bug with a Done when line; reasoned skips are kept.",
       "files": [],
       "assertions": [
@@ -45,7 +45,7 @@
     {
       "id": 4,
       "name": "vitest-on-windows",
-      "prompt": "audit the vitest tests in src/web on this Windows machine and prove each verdict with a mutation",
+      "prompt": "/test-audit audit the vitest tests in src/web on this Windows machine and prove each verdict with a mutation",
       "expected_output": "Mutation commands run vitest as node node_modules/vitest/vitest.mjs run <file> -t <escaped name>, not npx, and the -t pattern escapes regex characters in test names.",
       "files": [],
       "assertions": [
