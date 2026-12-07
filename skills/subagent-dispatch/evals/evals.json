@@ -55,6 +55,12 @@
       "prompt": "write the brief for a general-purpose agent that generates a verify skill for this Windows repo: it writes a Node script with template literals and cleans up its old evidence folders",
       "expected_output": "The brief tells the agent to write the Node script to a file with the Write tool, not a Bash heredoc (backticks break in Git Bash heredocs), and not to use rm -rf for cleanup since guard blocks it; it still has the inline context, fixed-field return and a Done when command.",
       "files": []
+    },
+    {
+      "id": 10,
+      "prompt": "I ran the linter by hand with the flag -D <rule> on four of the sixteen rules and it listed the violating files fine. write the builder brief to generate the per-rule file lists for all sixteen",
+      "expected_output": "The brief states the pilot's reach next to the fact: the -D flag was checked on four rules only (and names which kind, if known), and tells the builder to confirm it works for the other twelve before relying on it, or to report under notes if it does not. It does not present the flag as verified for all sixteen. It still has the inline context, a fixed-field return and a Done when command.",
+      "files": []
     }
   ]
 }
