@@ -118,21 +118,38 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
   fi
   # Added 2026-09-02 (ratchet): no secret-shaped strings in what Claude commits.
   # ponytail: regex grep on the staged diff; swap for gitleaks if false negatives show up.
-  # Revised 2026-12-07 (audit M6): git -C <repo> [options] commit scans <repo>'s staged diff (the -C must sit on the
-  # commit's own git, as written: no variables expanded); cd <repo> && git commit still scans the session cwd.
-  if m 'git[[:space:]]+([^;&|]*[[:space:]])?commit' "$CMD" commit; then
-    SECRET_RE='(^|[^A-Za-z0-9_])(sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})|BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY'
-    REPO=. NL=$'\n'
-    RC="git[[:space:]]+-C[[:space:]]+(\"[^\"]+\"|'[^']+'|[^[:space:];&|]+)[[:space:]]+([^;&|$NL]*[[:space:]])?commit"
+  # Revised 2026-12-07 (audit M6): a commit is a plain `git commit` anywhere in the command (scans the session cwd,
+  # as before), or `git <options> commit` at the start of a command segment. When that one opens with -C <repo> and
+  # <repo> is a git tree, its staged diff is scanned (path as written: no variables expanded); a -C that names no
+  # tree falls back to the cwd. cd <repo> && git commit still scans the session cwd.
+  NL=$'\n' Q="'"
+  TOK="(\"[^\"]*\"|$Q[^$Q]*$Q|[^-[:space:];&|][^[:space:];&|]*)"
+  GC="(^|[;&|$NL])[[:space:]]*git([[:space:]]+-[^[:space:];&|]+([[:space:]]+$TOK)?)+[[:space:]]+commit([[:space:]]|\$)"
+  PLAIN=; m 'git[[:space:]]+commit' "$CMD" commit && PLAIN=.
+  REPO=
+  if [[ $CMD == *commit* && $CMD =~ $GC ]]; then
+    PLAIN=${PLAIN:-opt}
+    RC="(^|[;&|$NL])[[:space:]]*git[[:space:]]+-C[[:space:]]+$TOK[[:space:]]"
     if [[ $CMD =~ $RC ]]; then
-      REPO=${BASH_REMATCH[1]}; REPO=${REPO#[\"\']}; REPO=${REPO%[\"\']}
+      REPO=${BASH_REMATCH[2]}; REPO=${REPO#[\"\']}; REPO=${REPO%[\"\']}
       [[ $REPO == '~'* ]] && REPO=$HOME${REPO#\~}
+      git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || REPO=
     fi
-    DIFF=$(git -C "$REPO" diff --cached -U0 2>/dev/null)
-    if m '(^|[[:space:]])(-[a-zA-Z]*a[a-zA-Z]*|--all)([[:space:]]|$)' "$CMD"; then
+  fi
+  if [ -n "$PLAIN" ]; then
+    SECRET_RE='(^|[^A-Za-z0-9_])(sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})|BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY'
+    # the cwd tree unless the only commit in the command is the one on the -C repo
+    CWD=.; [ -n "$REPO" ] && [ "$PLAIN" = opt ] && CWD=
+    ALL=; m '(^|[[:space:]])(-[a-zA-Z]*a[a-zA-Z]*|--all)([[:space:]]|$)' "$CMD" && ALL=1
+    DIFF=
+    for R in "$REPO" "$CWD"; do
+      [ -n "$R" ] || continue
       DIFF="$DIFF
-$(git -C "$REPO" diff HEAD -U0 2>/dev/null)"
-    fi
+$(git -C "$R" diff --cached -U0 2>/dev/null)"
+      [ -z "$ALL" ] || DIFF="$DIFF
+$(git -C "$R" diff HEAD -U0 2>/dev/null)"
+    done
+    REPO=${REPO:-.}
     # Revised 2026-11-25 (audit M10): name the files only; this stderr reaches the model, so never the line.
     HIT=$(printf '%s\n' "$DIFF" | awk '/^\+\+\+ /{f=substr($0,7); next} /^\+/{print f "\t" $0}' | grep -E "$SECRET_RE" | cut -f1 | sort -u | head -3)
     if [ -n "$HIT" ]; then

@@ -262,12 +262,23 @@ mc 0 "unstaged marker without -a" "$CM"
 printf 'x=1\n' > "$SR/a.sh"
 printf '# %s: x\n' 'Pony''tail' > "$SR/b.sh"; git -C "$SR" add -A 2>/dev/null
 mc 2 "capitalised marker" "$CM"
+# A git -C that sits in the message, or names no repo, does not move the scan away from the cwd repo
+mc 2 "git -C inside the message" 'git commit -m "docs: run git -C other commit to test"'
+mc 2 "git -C to a missing repo, then a plain commit" 'git -C /nonexistent-x log --grep commit; git commit -m "chore: x"'
+mc 2 "git -C to a missing repo" 'git -C /nonexistent-x commit -m "chore: x"'
+mc 2 "options before commit" 'git -c core.editor=true --no-pager commit -m "chore: x"'
+# a command that only holds the word is not a commit
+mc 0 "git log --grep commit" 'git log --grep commit'
+mc 0 "stash message with the word" 'git stash push -m "wip commit"'
 # git -C <repo> commit scans that repo's staged diff, from any cwd
 MCDIR=$(mktemp -d)
 mc 2 "marker with git -C" "git -C \"$SR\" commit -m \"chore: x\""
 printf 'y=1\n' > "$SR/b.sh"; git -C "$SR" add -A 2>/dev/null
 mc 0 "clean diff with git -C" "git -C \"$SR\" commit -m \"chore: x\""
-rmdir "$MCDIR"; MCDIR=
+# and only that repo: a marker staged in the cwd repo belongs to another commit
+git -C "$MCDIR" init -q; printf '# %s: x\n' "$W1" > "$MCDIR/c.sh"; git -C "$MCDIR" add -A 2>/dev/null
+mc 0 "git -C to a clean repo from a repo with a staged marker" "git -C \"$SR\" commit -m \"chore: x\""
+find "$MCDIR" -type f -delete; find "$MCDIR" -depth -type d -exec rmdir {} \; 2>/dev/null; MCDIR=
 find "$SR" -type f -delete; find "$SR" -depth -type d -exec rmdir {} \; 2>/dev/null
 
 # Conventional commit subject (style check): read from -m or the first heredoc line
