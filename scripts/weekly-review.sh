@@ -59,7 +59,7 @@ data() {
   echo
   echo "## Where the work went (30 days): kind, sessions, Bash calls, % of sessions, % of Bash calls"
   # product = project dir starts with the dir form of a repos.txt path (every non-alphanumeric becomes -)
-  # ponytail: plain prefix match, so repo `app` also claims `app2`; the dir name cannot tell them apart
+  # a plain prefix match: repo `app` also claims `app2`, because the dir name cannot tell them apart
   prod=""; [ -f "$REPOS" ] && prod=$({ grep -v -E '^[[:space:]]*(#|$)' "$REPOS" || true; } | tr -d '\r' | sed 's/[^A-Za-z0-9]/-/g')
   find projects -name '*.jsonl' -not -path '*/subagents/*' -mtime -30 -print0 2>/dev/null | while IFS= read -r -d '' f; do
     d=$(basename "$(dirname "$f")"); k=other
