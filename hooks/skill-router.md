@@ -1,6 +1,6 @@
 ## Skill and agent router
 
-When a situation below applies, use the listed skill or agent and say so in one line: "Using <name> to <purpose>". Process skills (brainstorming, debugging, consult, buy-vs-build) come before implementation. A quick question, lookup, or summary needs no skill.
+When a situation below applies, use the listed skill or agent and say so in one line: "Using <name> to <purpose>". Process skills (brainstorming, debugging, consult, buy-vs-build) come before implementation. A quick question, lookup, or summary needs no skill. A skill named here but missing from your skill list: Read `~/.claude/skills/<name>/SKILL.md` and follow it.
 
 | Situation | Reach for |
 |---|---|

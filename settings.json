@@ -211,6 +211,16 @@
     "ratchet@local-mods": true,
     "compaction-insurance@local-mods": true
   },
+  "skillOverrides": {
+    "archify": "user-invocable-only",
+    "comment-audit": "user-invocable-only",
+    "test-audit": "user-invocable-only",
+    "security-audit": "user-invocable-only",
+    "parallel-ticket-delivery": "user-invocable-only",
+    "codebase-design": "user-invocable-only",
+    "android-material3-design-system": "user-invocable-only",
+    "android-viewsystem-foundations": "user-invocable-only"
+  },
   "extraKnownMarketplaces": {
     "claude-hud": {
       "source": {
