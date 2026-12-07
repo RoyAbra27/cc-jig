@@ -9,7 +9,7 @@ command -v jq >/dev/null || { echo "Blocked by guard hook: jq is not installed, 
 # Added 2026-11-25 (audit M21): input jq can't read, or without a tool name, fails closed (OK stays unset).
 # @sh quotes every value, so eval only assigns; a non-object tool_input reads as empty fields.
 OK=
-eval "$(jq -r --arg q "'" 'if .tool_name then ((.tool_input | objects) // {}) as $i | (if .tool_name == "Bash" or .tool_name == "PowerShell" then ($i.command // "" | tostring | gsub($q + "[^" + $q + "\n]*" + $q + "|\"[^\"\n]*\"";"") | sub("\n+\\z";"")) else "" end) as $u | @sh "OK=1 TOOL=\(.tool_name | tostring) UNQUOTED=\($u) JOINED=\($u | gsub("\n";";") | gsub("[0-9]?>&[0-9]";"")) CMD=\($i.command // "" | tostring) NEW=\($i.content // $i.new_string // "" | tostring) FILE=\($i.file_path // "" | tostring) OLD=\($i.old_string // "" | tostring)" else empty end' 2>/dev/null)"
+eval "$(jq -r --arg q "'" 'if .tool_name then ((.tool_input | objects) // {}) as $i | (if .tool_name == "Bash" or .tool_name == "PowerShell" then ($i.command // "" | tostring | gsub("\\$" + $q + "([^" + $q + "\\\\\n]|\\\\.)*" + $q + "|" + $q + "[^" + $q + "\n]*" + $q + "|\"([^\"\\\\\n]|\\\\.)*\"|\\\\(?<c>.)"; .c // "") | sub("\n+\\z";"")) else "" end) as $u | @sh "OK=1 TOOL=\(.tool_name | tostring) UNQUOTED=\($u) JOINED=\($u | gsub("\n";";") | gsub("[0-9]?>&[0-9]";"")) CMD=\($i.command // "" | tostring) NEW=\($i.content // $i.new_string // "" | tostring) FILE=\($i.file_path // "" | tostring) OLD=\($i.old_string // "" | tostring)" else empty end' 2>/dev/null)"
 [ "$OK" = 1 ] || { echo "Blocked by guard hook: unreadable hook input (not JSON, or no tool_name)." >&2; exit 2; }
 # $(...) used to drop trailing newlines from each value; keep that.
 CMD=${CMD%"${CMD##*[!$'\n']}"}; NEW=${NEW%"${NEW##*[!$'\n']}"}; FILE=${FILE%"${FILE##*[!$'\n']}"}; OLD=${OLD%"${OLD##*[!$'\n']}"}
@@ -45,6 +45,8 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
   # The background push block also leaves to the classifier: git aliases (alias.*), eval, sh -c, a quoted "git".
   # Revised 2026-11-25 (audit M1): both rm -rf exceptions apply only to one line with no quote, backtick or /..,
   # matched on the raw command, so a second line or a quoted target can't ride along.
+  # Revised 2026-12-07: a backslash escapes one character (outside quotes, inside "..." and $'...'), as in bash,
+  # and ( ` / start a command for the rm, adb and pkill rules: \" and (rm -rf x) walked past both.
   case "$CMD" in
     *$'\n'*|*$'\r'*|*\"*|*\'*|*\`*|*/..*) ;;
     *)
@@ -56,7 +58,7 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
   esac
   # Widened 2026-11-25 (audit M6): split rm flags (-r -f, --recursive --force) and every force-push spelling
   # (-uf, +refspec, --force-with-lease: the user runs any force push).
-  if mi '(^|[[:space:];&|])rm[[:space:]]+-[a-z]*r[a-z]*f|(^|[[:space:];&|])rm[[:space:]]+-[a-z]*f[a-z]*r|(^|[[:space:];&|])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)([[:space:]]|$)|(^|[[:space:];&|])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)([[:space:]]|$)|git[[:space:]]+push([[:space:]]+[^;&|]*)?[[:space:]](--force[a-z-]*([[:space:]]|=|$)|-[a-z]*f[a-z]*([[:space:]]|$)|\+[^[:space:];&|])' "$UNQUOTED" 'rm|push' \
+  if mi '(^|[[:space:];&|(`/])rm[[:space:]]+-[a-z]*r[a-z]*f|(^|[[:space:];&|(`/])rm[[:space:]]+-[a-z]*f[a-z]*r|(^|[[:space:];&|(`/])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)([[:space:];&|)`]|$)|(^|[[:space:];&|(`/])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)([[:space:];&|)`]|$)|git[[:space:]]+push([[:space:]]+[^;&|]*)?[[:space:]](--force[a-z-]*([[:space:];&|)`]|=|$)|-[a-z]*f[a-z]*([[:space:];&|)`]|$)|\+[^[:space:];&|])' "$UNQUOTED" 'rm|push' \
      || mi 'DROP[[:space:]]+(TABLE|DATABASE|SCHEMA)|TRUNCATE[[:space:]]+TABLE' "$CMD" 'DROP|TRUNCATE'; then
     echo "Blocked by guard hook: command matches a destructive pattern (rm -rf / git push --force / DROP|TRUNCATE). If this is truly intended, run it yourself in the terminal." >&2
     exit 2
@@ -71,7 +73,7 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
     exit 2
   fi
   # Added 2026-11-25: uninstall or pm clear wipes app data on the device (sessions recorded on the phone).
-  if m '(^|[;&|[:space:]])adb([[:space:]]+-s[[:space:]]+[^[:space:]]+)?[[:space:]]+(uninstall|shell[[:space:]]+pm[[:space:]]+clear)[[:space:]]' "$UNQUOTED" adb; then
+  if m '(^|[;&|(`[:space:]/])adb([[:space:]]+-s[[:space:]]+[^[:space:]]+)?[[:space:]]+(uninstall|shell[[:space:]]+pm[[:space:]]+clear)[[:space:]]' "$UNQUOTED" adb; then
     echo "Blocked by guard hook: adb uninstall / pm clear deletes the app's data on the device. If intended, run it yourself in the terminal." >&2
     exit 2
   fi
@@ -198,7 +200,7 @@ $(git -C "$R" diff HEAD -U0 2>/dev/null)"
   fi
   # Added 2026-11-16 (ratchet): killing every node/python by image name takes down unrelated tools
   # (MCP servers, other sessions); CLAUDE.md says kill leftovers by PID (`taskkill //F //T //PID <pid>`).
-  if mi 'taskkill[^;&|]*[/-]+IM[[:space:]]+"?(node|python|pythonw)(\.exe)?|(^|[;&|[:space:]])(pkill|killall)[[:space:]]+(-[a-z0-9]+[[:space:]]+)*(node|python3?)([[:space:]]|$)|Stop-Process[^;&|]*-Name[[:space:]]+"?(node|python)' "$UNQUOTED" 'taskkill|pkill|killall|Stop-Process'; then
+  if mi 'taskkill[^;&|]*[/-]+IM[[:space:]]+"?(node|python|pythonw)(\.exe)?|(^|[;&|(`[:space:]/])(pkill|killall)[[:space:]]+(-[a-z0-9]+[[:space:]]+)*(node|python3?)([[:space:];&|)`]|$)|Stop-Process[^;&|]*-Name[[:space:]]+"?(node|python)' "$UNQUOTED" 'taskkill|pkill|killall|Stop-Process'; then
     echo "Blocked by guard hook: that kills every node/python process on the machine. Kill the leftover by PID instead (find it with netstat -ano | grep :<port>, then taskkill //F //T //PID <pid>)." >&2
     exit 2
   fi

@@ -33,6 +33,24 @@ check 2 'rm -fR build'
 check 0 'npm run perform -fr'
 # One left-to-right quote strip: an apostrophe inside two double-quoted strings must not hide the command between them
 check 2 "echo \"it's\" ; rm -rf ~/x ; echo \"don't\""
+# A backslash escapes the next character, outside quotes and inside double quotes, as in bash
+check 2 'echo \" ; rm -rf ~/x ; echo \"'
+check 2 $'echo "a\\" \' " ; rm -rf x ; echo \' \''
+check 2 '\rm -rf build'
+check 2 $'echo $\'it\\\'s\' ; rm -rf x ; echo \'a\''
+check 0 'echo "say \"rm -rf\" twice"'
+# A subshell, a command substitution and a path all start a command
+check 2 '(rm -rf build)'
+check 2 'echo $(rm -rf build)'
+check 2 'echo `rm -rf build`'
+check 2 '/bin/rm -rf build'
+check 2 '(adb uninstall com.x)'
+check 2 '(pkill node)'
+# ; & | ) ` end a command
+check 2 'pkill node; echo done'
+check 2 'rm -r build -f; ls'
+check 2 'git push -f; echo'
+check 2 'git push --force&& echo'
 
 check 2 'git reset --hard HEAD~1'
 check 2 'git clean -fd'
