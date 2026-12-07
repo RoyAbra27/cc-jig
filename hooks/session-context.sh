@@ -24,7 +24,7 @@ if [ "$SOURCE" = "startup" ] && [ -d "$CFG/reviews" ] && [ ! -f "$CFG/.setup-rev
   REVIEW_DUE=1
 fi
 TRIAL_STEP=""
-[ -f "$CFG/metrics/baseline-2026-11-24.json" ] && TRIAL_STEP="; (5) from 2026-12-08, if $CFG/.costly-loop-trial-done is absent: run \`python $CFG/scripts/loop-metrics.py --since 2026-11-25 --until <today> --out $CFG/metrics/trial-2026-12-08.json\`, compare it with $CFG/metrics/baseline-2026-11-24.json by the decision rules in loop-metrics.py, and touch that marker once the user decides"
+[ -f "$CFG/metrics/baseline-2026-11-24.json" ] && TRIAL_STEP="; (5) from 2026-12-22, if $CFG/.costly-loop-trial-done is absent: run \`python $CFG/scripts/loop-metrics.py --since 2026-11-25 --until <today> --out $CFG/metrics/trial-2026-12-22.json\`, compare it with $CFG/metrics/baseline-2026-11-24.json by the decision rules in loop-metrics.py, and touch that marker once the user decides"
 
 context() {
   echo "## Working state from the repo (session start: $SOURCE)"
