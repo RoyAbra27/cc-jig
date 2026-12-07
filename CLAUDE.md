@@ -7,7 +7,7 @@
 - **PDFs (added 2026-11-09):** use `uv run --script ~/.claude/scripts/docread.py file.pdf --out <scratch dir>` instead of bare markitdown; read the image grids it lists. Add `--tables` (Docling, slow) when exact tables matter.
 
 ## Git Workflow
-- **Commits (revised 2026-11-18):** commit only work I want kept, in well-scoped logical commits at milestones (commit progress first if context is getting large), and run `git status` at the end so nothing I want kept is left uncommitted. Never commit a test, trial or exploration run unless I ask. No PRs on repos only I work on; push only when I ask
+- **Commits (revised 2026-12-07):** commit only work I want kept, in well-scoped logical commits at milestones (commit progress first if context is getting large), and run `git status` at the end so nothing I want kept is left uncommitted. Never commit a test, trial or exploration run unless I ask. No PRs on repos only I work on. Commit, push, merge freely; on main/master ask first, unless a repo or chat says otherwise
 
 ## Communication Style
 - Number multi-step tasks so they're easy to follow

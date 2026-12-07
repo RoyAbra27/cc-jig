@@ -70,7 +70,31 @@ check 0 'git checkout ./src/a.ts'
 check 0 'git restore src/a.ts'
 check 0 'echo "git push --force is blocked"'
 check 0 'rm file.txt'
-check 0 'git push origin main'
+# A push that lands on main or master is the user's (CLAUDE.md Git Workflow); any other branch passes
+check 2 'git push origin main'
+check 2 'git push -u origin master'
+check 2 'git push origin HEAD:main'
+check 2 'git push origin +feat:refs/heads/main'
+check 2 'git push origin :main'
+check 2 'git push origin --delete master'
+check 2 'git push --all origin'
+check 2 'npm test && git push origin main 2>&1'
+check 2 '(git push origin main)'
+check 0 'git push origin trial/pstack-recs'
+check 0 'git push origin feat/main-menu 2>&1 | tail -3'
+check 0 'git push origin v1.2.0'
+check 0 'git push --tags'
+check 0 'git commit -m "docs: git push origin main is blocked"'
+check 0 'echo "git push origin main" > notes.txt'
+RM_=$(mktemp -d); git -C "$RM_" init -q -b main; RF_=$(mktemp -d); git -C "$RF_" init -q -b feat
+check 2 "git -C $RM_ push"
+check 2 "git -C \"$RM_\" push -u origin HEAD"
+check 0 "git -C $RM_ push origin feat"
+check 0 "git -C $RF_ push"
+check 0 "git -C $RF_ push -u origin HEAD"
+( cd "$RM_" && check 2 'git push' ) | grep . && FAIL=1
+( cd "$RF_" && check 0 'git push' ) | grep . && FAIL=1
+rm -rf "$RM_" "$RF_"
 
 check 2 'head -c 1500 "users data/alice/token.txt"'
 check 2 'cat ~/Downloads/users_data/notes.txt'
@@ -197,7 +221,7 @@ check 2 'rm -r -f build'
 check 2 'rm -f -r build'
 check 2 'rm --recursive --force build'
 check 0 'git push -u origin feat'
-check 0 'git push --follow-tags origin main'
+check 0 'git push --follow-tags origin feat'
 check 0 'rm -f file.txt'
 
 # More background push and PR forms

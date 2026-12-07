@@ -72,6 +72,52 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
     echo "Blocked by guard hook: background sessions never push or open PRs. Commit, then tell the user to run: git -C \"$REPO\" push origin $(git -C "$REPO" branch --show-current 2>/dev/null || echo '<branch>')" >&2
     exit 2
   fi
+  # Added 2026-12-07 (ratchet; the CLAUDE.md rule "commit, push, merge freely; on main/master ask first"): a push that
+  # lands on main or master is the user's to run. Caught: a named destination (main, HEAD:main, refs/heads/main, :main,
+  # --delete main), --all/--mirror, and no refspec or HEAD while main/master is checked out (in -C <repo> or the cwd).
+  # Only a command segment that starts with git counts, and only when the push is outside quotes; bash -c passes.
+  if [[ $UNQUOTED == *push* ]] && m '(^|[;&|(`[:space:]/])git(\.exe)?([[:space:]][^;&|]*)?[[:space:]]push([[:space:];&|)`]|$)' "$UNQUOTED" push; then
+    lands_on_main() {
+      local -a T P; local i n t R= del= tags=
+      read -ra T <<<"$1"; n=${#T[@]}
+      for ((i = 0; i < n; i++)); do t=${T[i]}; t=${t#[\(\`]}; t=${t%[\)\`]}; t=${t#[\"\']}; t=${t%[\"\']}; T[i]=$t; done
+      i=0; while ((i < n)) && [[ ${T[i]} == *=* || ${T[i]} == env || ${T[i]} == command ]]; do ((i++)); done
+      [[ ${T[i]} == git || ${T[i]} == git.exe || ${T[i]} == */git || ${T[i]} == */git.exe ]] || return 1
+      ((i++))
+      while ((i < n)) && [[ ${T[i]} == -* ]]; do
+        case ${T[i]} in -C) R=${T[i+1]}; ((i += 2)) ;; -c|--git-dir|--work-tree|--namespace) ((i += 2)) ;; *) ((i++)) ;; esac
+      done
+      [[ ${T[i]} == push ]] || return 1
+      for ((i = i + 1; i < n; i++)); do
+        case ${T[i]} in
+          --all|--mirror|--branches) return 0 ;;
+          --tags) tags=1 ;;
+          -d|--delete) del=1 ;;
+          -o|--push-option|--repo|--receive-pack|--exec) ((i++)) ;;
+          -*|*'>'*|*'<'*) ;;
+          *) P+=("${T[i]}") ;;
+        esac
+      done
+      # P[0] is the remote; with no refspec git pushes the current branch
+      if ((${#P[@]} > 1)); then P=("${P[@]:1}"); elif [ -n "$tags" ]; then return 1; else P=(HEAD); fi
+      for t in "${P[@]}"; do
+        t=${t#+}; [[ $t == *:* ]] && t=${t#*:}; t=${t#refs/heads/}
+        if [[ -z $del && ( $t == HEAD || $t == @ || -z $t ) ]]; then
+          [[ $R == '~'* ]] && R=$HOME${R#\~}
+          t=$(git -C "${R:-.}" branch --show-current 2>/dev/null)
+        fi
+        [[ $t == main || $t == master ]] && return 0
+      done
+      return 1
+    }
+    S=${CMD//&&/$'\n'}; S=${S//||/$'\n'}; S=${S//;/$'\n'}; S=${S//|/$'\n'}; S=${S//&/$'\n'}
+    while IFS= read -r l || [ -n "$l" ]; do
+      if lands_on_main "$l"; then
+        echo "Blocked by guard hook: this push lands on main or master, which only the user pushes (CLAUDE.md Git Workflow). Commit, then give the user the push as a ! command with the repo's absolute path." >&2
+        exit 2
+      fi
+    done <<<"$S"
+  fi
   # Added 2026-11-25: uninstall or pm clear wipes app data on the device (sessions recorded on the phone).
   if m '(^|[;&|(`[:space:]/])adb([[:space:]]+-s[[:space:]]+[^[:space:]]+)?[[:space:]]+(uninstall|shell[[:space:]]+pm[[:space:]]+clear)[[:space:]]' "$UNQUOTED" adb; then
     echo "Blocked by guard hook: adb uninstall / pm clear deletes the app's data on the device. If intended, run it yourself in the terminal." >&2
