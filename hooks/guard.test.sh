@@ -368,7 +368,10 @@ Co-Authored-By: Bot <b@x>\""
 rm -rf "$OPT"
 
 # Fail-closed paths pinned before the single-jq rewrite: no jq on PATH, input that is not JSON, JSON without tool_name
-printf '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | env PATH=/usr/bin bash "$GUARD" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL missing jq passes"; FAIL=1; }
+# An empty PATH: /usr/bin holds jq on macOS and Linux, so pointing PATH there hides nothing.
+NOJQ=$(mktemp -d); BASHX=$(command -v bash)
+printf '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | env PATH="$NOJQ" "$BASHX" "$GUARD" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL missing jq passes"; FAIL=1; }
+rmdir "$NOJQ"
 printf 'not json' | bash "$GUARD" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL non-JSON input passes"; FAIL=1; }
 printf '{"tool_input":{"command":"ls"}}' | bash "$GUARD" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL input without tool_name passes"; FAIL=1; }
 [ "$FAIL" -eq 0 ] && echo "guard: all cases pass"
