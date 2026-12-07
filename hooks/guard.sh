@@ -143,6 +143,15 @@ $(git diff HEAD -U0 2>/dev/null)"
       echo "Remove the probe (grep -rn 'DEBUG_MODE:'), then commit." >&2
       exit 2
     fi
+    # Added 2026-12-07 (a marker comment was the only place a known ceiling lived, and nothing failed when it was reached):
+    # an added comment that starts with the shortcut marker blocks the commit. Removed and context lines never count.
+    if [ -n "$STYLE" ] && [[ $DIFF == *ponytail* || $DIFF == *shortcut* ]]; then
+      MARK=$(printf '%s\n' "$DIFF" | awk '/^\+\+\+ /{f=substr($0,7); next} /^\+/{print f "\t" $0}' | grep -E '(#|//|/\*|\*|--|<!--|;)[[:space:]]*(ponytail|shortcut):' | cut -f1 | sort -u | head -1)
+      if [ -n "$MARK" ]; then
+        echo "Blocked by guard hook: this commit adds a ponytail:/shortcut: marker comment ($MARK). Encode the ceiling as a check (a test, a type, a lint rule) or file an issue, then delete the marker." >&2
+        exit 2
+      fi
+    fi
   fi
   # Added 2026-12-06 (ratchet: the CLAUDE.md rule since 2026-10-26): a bare pip install skips the project's
   # lockfile. Only at the start of a command segment, so a Dockerfile line or prose that names it passes.

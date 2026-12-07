@@ -220,6 +220,39 @@ staged 0 app.env "$TAG off"
 staged 0 notes.md "tag probes with \`# $TAG\`"
 rm -rf "$SR"
 
+# A shortcut marker comment in an added line blocks the commit; removed lines and prose do not.
+# The words are built from parts so this file's own diff holds no comment opener followed by a marker.
+W1='ponytail'; W2='shortcut'
+mc() {  # want label command [guard]: run the guard on a commit command inside $SR
+  msg=$(cd "$SR" && jq -n --arg c "$3" '{tool_name: "Bash", tool_input: {command: $c}}' | env -u CLAUDE_JOB_DIR bash "${4:-$GA}" 2>&1)
+  [ $? -eq "$1" ] || { echo "FAIL marker (want $1): $2"; FAIL=1; }
+}
+CM='git commit -m "chore: x"'
+GIT="git -c user.name=t -c user.email=t@t"
+SR=$(mktemp -d); git -C "$SR" init -q
+printf '# %s: global lock\n' "$W1" > "$SR/a.sh"; git -C "$SR" add -A 2>/dev/null
+mc 2 "hash marker" "$CM"
+printf '%s' "$msg" | grep -q 'a.sh' || { echo "FAIL marker message does not name the file"; FAIL=1; }
+OPT=$(mktemp -d); mkdir -p "$OPT/hooks" "$OPT/local"
+cp "$GUARD" "$OPT/hooks/guard.sh"; echo 'STYLE_CHECKS=drop' > "$OPT/local/choices"
+mc 0 "marker with STYLE_CHECKS=drop" "$CM" "$OPT/hooks/guard.sh"
+find "$OPT" -type f -delete; find "$OPT" -depth -type d -exec rmdir {} \;
+printf '// %s: O(n^2) scan\n' "$W2" > "$SR/a.sh"; git -C "$SR" add -A 2>/dev/null
+mc 2 "slash marker" "$CM"
+printf '<!-- %s: no pagination -->\n' "$W2" > "$SR/a.sh"; git -C "$SR" add -A 2>/dev/null
+mc 2 "html marker" "$CM"
+printf 'the %s: mode is on\n' "$W1" > "$SR/a.sh"; git -C "$SR" add -A 2>/dev/null
+mc 0 "prose without opener" "$CM"
+printf '# %s: global lock\nx=1\n' "$W1" > "$SR/a.sh"; git -C "$SR" add -A 2>/dev/null
+$GIT -C "$SR" commit -q --no-verify -m "chore: seed" 2>/dev/null
+printf 'x=1\n' > "$SR/a.sh"; git -C "$SR" add -A 2>/dev/null
+mc 0 "removing a marker" "$CM"
+$GIT -C "$SR" commit -q --no-verify -m "chore: clean" 2>/dev/null
+printf 'x=1\n# %s: global lock\n' "$W1" > "$SR/a.sh"
+mc 2 "unstaged marker with commit -a" 'git commit -am "chore: x"'
+mc 0 "unstaged marker without -a" "$CM"
+find "$SR" -type f -delete; find "$SR" -depth -type d -exec rmdir {} \; 2>/dev/null
+
 # Conventional commit subject (style check): read from -m or the first heredoc line
 check 2 'git commit -m "update stuff"'
 check 2 'git add -A && git commit -am "WIP"'
