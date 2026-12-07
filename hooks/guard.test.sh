@@ -394,6 +394,25 @@ grow 2 Write "$CM/CLAUDE.md" "" "$(cat "$CM/CLAUDE.md")$LONG"
 grow 0 Edit "$CM/other/CLAUDE.md" aaa "$LONG"
 find "$CM" -type f -delete; find "$CM" -depth -type d -exec rmdir {} \;
 
+# A cd that starts a chained command moves the session's folder; a lone cd, a subshell and -C/--prefix pass
+check 2 'cd x && npm test'
+check 2 'cd /c/repo 2>/dev/null; gh pr view 28'
+check 2 'cd "C:/a b" && npm test'
+check 2 $'cd x\nnpm test'
+check 2 'pushd x && make'
+check 0 'cd /c/Users/me/Desktop'
+check 0 'cd x 2>&1'
+check 0 '( cd x && npm test )'
+check 0 'git -C x status'
+check 0 'npm --prefix app test'
+check 0 'cdk deploy && echo ok'
+check 0 'echo "cd x && y"'
+# known gap: only the first command is read
+check 0 'npm test && cd x'
+check 0 'A=1 cd x && y'
+# the cd rule runs last, so a rule above still gives its own reason
+jq -n '{tool_name: "Bash", tool_input: {command: "cd x && cat .env"}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>&1 | grep -q credential || { echo "FAIL cd x && cat .env lost the credential reason"; FAIL=1; }
+
 # Style checks: em-dash and Co-Authored-By block by default; an adopter's STYLE_CHECKS=drop skips only those
 ED=$(printf '\342\200\224')
 edit() { jq -n --arg c "$2" '{tool_name: "Write", tool_input: {file_path: "/x/a.md", content: $c}}' | bash "$1" 2>/dev/null; echo $?; }

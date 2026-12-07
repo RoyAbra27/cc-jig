@@ -277,6 +277,14 @@ $(git -C "$R" diff HEAD -U0 2>/dev/null)"
       fi
     fi
   fi
+  # Added 2026-12-07 (ratchet, 6 times in a week; a later "pipeline" test run ran the admin suite): a cd that
+  # starts a chained command moves the session's folder for every later call. A lone `cd <dir>` still passes:
+  # it is the deliberate move, and the way back. Last, so a rule above still names its own reason.
+  CDRE='^[[:space:]]*(cd|pushd)([[:space:]][^;&|]*)?[;&|][[:space:];&|]*[^[:space:];&|]'
+  if [[ $JOINED =~ $CDRE ]]; then
+    echo "Blocked by guard hook: a command that starts with cd and runs more moves the session's folder for every later call. Use ( cd <dir> && ... ), git -C <dir> or npm --prefix <dir>." >&2
+    exit 2
+  fi
   exit 0
 fi
 
