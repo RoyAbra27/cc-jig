@@ -1,12 +1,12 @@
 ---
 name: sharpen
-description: User-invoked only (/sharpen). Takes a rough prompt or task and returns a deeper rewritten prompt, not a bigger one.
+description: Takes a rough prompt or task and returns a deeper rewritten prompt, not a bigger one.
 disable-model-invocation: true
 ---
 
 # Sharpen
 
-A rough prompt gets a rough answer. Make the task deeper, not longer. Do not start the work; return a better prompt.
+Make the task deeper, not longer. Do not start the work; return a better prompt.
 
 ## Ask four questions about the task
 
