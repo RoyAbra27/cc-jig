@@ -155,7 +155,7 @@ def main():
             return
         names = ", ".join(list(dict.fromkeys(os.path.basename(x) for x in files))[-3:])
         reason = (
-            BOUNCE + " (%s). Run the project's check and paste the result, "
+            BOUNCE + " (%s). Run the project's check (only `&&` may follow it) and paste the result, "
             "or say in one line why no check applies, then stop." % names
         )
         print(json.dumps({"decision": "block", "reason": reason[:299]}))
