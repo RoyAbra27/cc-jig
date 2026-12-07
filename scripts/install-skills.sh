@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install third-party skills from upstream (credited in README.md).
 # Usage: bash install-skills.sh                 pick interactively (no terminal: none)
-#        bash install-skills.sh --select all|none|1,2,5
+#        bash install-skills.sh --select all|none|1,2,5|unslop,brainstorming (numbers or skill names)
 #        add --dry-run to print the commands instead of running them
 #        add --update to reinstall skills that are already installed
 # Already-installed skills are skipped unless --update. Exits 1 if any selected install failed.
@@ -59,8 +59,12 @@ esac
 
 failed=()
 for n in $PICK; do
+  want=$n
+  if ! [[ "$n" =~ ^[0-9]+$ ]]; then  # a skill name: look up its row number
+    n=0; for i in "${!CATALOG[@]}"; do [ "${CATALOG[$i]%%|*}" = "$want" ] && n=$((i+1)); done
+  fi
   if ! [[ "$n" =~ ^[0-9]+$ ]] || [ "$n" -lt 1 ] || [ "$n" -gt ${#CATALOG[@]} ]; then
-    echo "invalid choice: $n (expected 1-${#CATALOG[@]})" >&2; failed+=("choice $n"); continue
+    echo "invalid choice: $want (expected a skill name or 1-${#CATALOG[@]})" >&2; failed+=("choice $want"); continue
   fi
   IFS='|' read -r name _ cmd <<<"${CATALOG[$((n-1))]}"
   # --update touches only what is installed; a fresh install is the job of plain runs

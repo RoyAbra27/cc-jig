@@ -133,5 +133,10 @@ done
 printf '%s' "$OUT" | grep -qF 'shape notes' && { echo "FAIL rule-hits.py still counts shape notes"; FAIL=1; }
 find "$R" -type f -delete; find "$R" -depth -type d -exec rmdir {} \;
 
+# install-skills.sh --select takes a skill name as well as a number
+out=$(SKILLS_DIR="$(mktemp -d)" bash "$DIR/../scripts/install-skills.sh" --select brainstorming --dry-run 2>&1)
+[ "$(printf '%s\n' "$out" | grep -c '^would run ')" = 1 ] && printf '%s' "$out" | grep -q -- '--skill brainstorming ' \
+  || { echo "FAIL install-skills.sh --select brainstorming: $out"; FAIL=1; }
+
 [ "$FAIL" -eq 0 ] && echo "smoke: all cases pass"
 exit "$FAIL"
