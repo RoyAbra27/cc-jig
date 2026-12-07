@@ -21,6 +21,7 @@ Attack angles. Use the ones that apply and skip any with nothing real in them:
 - **Over-engineering:** what the current scale doesn't need, with the exact cut.
 - **Under-engineering:** what forces a rewrite at the stated scale.
 - **Executability:** can an implementer who sees only one task write it? Look for ambiguous interfaces, tests that can't be written as specified, task ordering, and environment issues (OS, Docker, CI).
+- **Done-checks that cannot fail:** every check or gate must name one planted bad case it fails on and a clean case it passes.
 - **Internal contradictions** between documents or sections.
 - **False justifications:** a correct decision made for a wrong stated reason is still worth an attack, because the wrong reason will mislead later.
 
