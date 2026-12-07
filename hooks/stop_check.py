@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Stop hook: send the session back once when code was edited after the last passing check."""
+import json
+import os
+import re
+import sys
+
+CHECK = re.compile(
+    r"(^|[;&|\s])(npm\s+(run\s+)?(test|verify[\w:-]*|lint|typecheck|build|check)\b|npx\s+(vitest|jest|tsc|eslint|playwright\s+test)\b"
+    r"|tsc\b|vitest\b|jest\b|pytest\b|uv\s+run\s+(pytest|ruff|mypy)\b|ruff\s+check\b|mypy\b"
+    r"|\./gradlew\s+\S*(test|assemble|build|check|lint)\w*|gradlew(\.bat)?\s+\S*(test|assemble|build|check|lint)\w*"
+    r"|bash\s+\S*\.test\.sh\b|cargo\s+(test|check|build)\b|go\s+test\b|claude\s+plugin\s+(validate|test)\b)"
+)
+CODE = re.compile(r"\.(tsx?|[cm]?jsx?|py|kts?|java|gradle|sh|rs|go|swift|cs|rb|php|c|cc|cpp|h|sql)$", re.I)
+CHUNK = 1 << 18
+
+
+def is_check(command):
+    """A check whose own pipeline feeds a pipe reports the last command's status, so it proves nothing."""
+    first = command.strip().split("\n")[0]
+    m = CHECK.search(first)
+    if not m or first.strip() == "":
+        return False
+    if re.search(r"\bset\s+-\w*o\s+pipefail\b", first):
+        return True
+    own = re.sub(r"'[^']*'|\"[^\"]*\"", "", first[m.end(1):])
+    own = re.split(r";|&&|\|\|", own)[0]
+    return "|" not in own
+
+
+def counts(path):
+    p = path.replace("\\", "/")
+    low = p.lower()
+    if not CODE.search(p):
+        return False
+    if "/docs/" in "/" + low or "appdata/local/temp/claude/" in low or low.startswith("/tmp/claude"):
+        return False
+    return True
+
+
+def real_user(rec):
+    if rec.get("type") != "user" or rec.get("isMeta"):
+        return False
+    c = (rec.get("message") or {}).get("content")
+    if isinstance(c, str):
+        return c.lstrip()[:1] != "<" and c.strip() != ""
+    if isinstance(c, list):
+        return any(
+            isinstance(b, dict) and b.get("type") == "text" and b.get("text", "").lstrip()[:1] not in ("<", "")
+            for b in c
+        )
+    return False
+
+
+def last_turn(path):
+    """Records after the last real user message, in file order. Reads backwards in chunks, never the whole file."""
+    out = []
+    with open(path, "rb") as f:
+        pos = f.seek(0, 2)
+        tail = b""
+        while pos > 0:
+            n = min(CHUNK, pos)
+            pos -= n
+            f.seek(pos)
+            buf = f.read(n) + tail
+            lines = buf.split(b"\n")
+            tail = lines[0] if pos > 0 else b""
+            for raw in reversed(lines[1:] if pos > 0 else lines):
+                raw = raw.strip()
+                if not raw:
+                    continue
+                if not (raw[:1] == b"{" and raw[-1:] == b"}"):
+                    raise ValueError("broken line")
+                if b'"type":"user"' not in raw and b'"type":"assistant"' not in raw:
+                    continue
+                rec = json.loads(raw)
+                if rec.get("isSidechain"):
+                    continue
+                if real_user(rec):
+                    out.reverse()
+                    return out
+                out.append(rec)
+    out.reverse()
+    return out
+
+
+def unchecked_files(records):
+    files, checks = [], set()
+    for rec in records:
+        c = (rec.get("message") or {}).get("content")
+        if not isinstance(c, list):
+            continue
+        for b in c:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_use":
+                inp = b.get("input") or {}
+                if b.get("name") in ("Edit", "Write", "NotebookEdit"):
+                    fp = str(inp.get("file_path") or inp.get("notebook_path") or "")
+                    if counts(fp):
+                        files.append(fp)
+                elif b.get("name") == "Bash" and not inp.get("run_in_background") and is_check(str(inp.get("command", ""))):
+                    checks.add(b.get("id"))
+            elif b.get("type") == "tool_result" and b.get("tool_use_id") in checks and b.get("is_error") is not True:
+                files = []
+    return files
+
+
+def main():
+    # Fail open: this is a reminder, so any problem means no output and exit 0.
+    try:
+        data = json.loads(sys.stdin.read())
+        if data.get("stop_hook_active"):
+            return
+        files = unchecked_files(last_turn(data["transcript_path"]))
+        if not files:
+            return
+        names = ", ".join(list(dict.fromkeys(os.path.basename(x) for x in files))[-3:])
+        reason = (
+            "Code changed after the last passing check (%s). Run the project's check and paste the result, "
+            "or say in one line why no check applies, then stop." % names
+        )
+        print(json.dumps({"decision": "block", "reason": reason[:299]}))
+    except Exception:
+        return
+
+
+if __name__ == "__main__":
+    main()
