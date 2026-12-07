@@ -36,14 +36,14 @@ Send all answers in one message to the same agent (SendMessage to its ID). Ask f
 ### 4. One round, then escalate
 Do one round of debate. If the reviewer still insists on a point you have evidence against, don't loop: put the point to the user as an open decision, with both positions and the tradeoff.
 
-### 5. Show the user the debate before changing anything
-The reviewer's verdict is not the user's approval. Show:
+### 5. Show the user the debate
+Show:
 - one table: `# | attack (one line) | author answer | agreed outcome`, with blockers marked;
 - one line on what the reviewer could not break;
 - any escalated decisions;
 - the size of the change list, and which files it touches.
 
-Then ask whether to apply it.
+Then apply it. Only an escalated decision waits for the user.
 
 ### 6. Apply, verify, commit
 - Apply the agreed changes. If you delegate the mechanical edits, pass the exact list and require a grep or diff check back.

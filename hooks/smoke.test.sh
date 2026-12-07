@@ -22,13 +22,13 @@ err=$(printf '%s' '{"tool_name":"Write","tool_input":{"file_path":"/x/docs/super
 printf '%s' "$err" | grep -q '30 non-blank lines or fewer' || { echo "FAIL plan reminder omits the skip limit: $err"; FAIL=1; }
 hook 0 no-questions.sh '{"tool_name":"AskUserQuestion","tool_input":{"questions":[]}}'
 hook 0 no-questions.sh '{"hook_event_name":"UserPromptSubmit","prompt":"hi"}'
-# A subagent report quoting "don't ask" arrives as a task-notification prompt: it must not set the flag
+# A subagent report quoting "you can ask" arrives as a task-notification prompt: it must not allow questions
 NQH=$(mktemp -d)
 nq() { jq -n --arg p "$1" '{hook_event_name:"UserPromptSubmit",session_id:"t1",prompt:$p}' | HOME="$NQH" bash "$DIR/no-questions.sh"; }
-nq "<task-notification><result>a prompt saying \"don't ask\" turns it off</result></task-notification>"
-[ -e "$NQH/.claude/.state/no-questions-t1" ] && { echo "FAIL no-questions flagged on a task-notification"; FAIL=1; }
-nq "ok go, don't ask me"
-[ -e "$NQH/.claude/.state/no-questions-t1" ] || { echo "FAIL no-questions missed a real \"don't ask\""; FAIL=1; }
+nq "<task-notification><result>the user said \"you can ask\"</result></task-notification>"
+[ -e "$NQH/.claude/.state/ask-ok-t1" ] && { echo "FAIL no-questions allowed questions on a task-notification"; FAIL=1; }
+nq "you can ask"
+[ -e "$NQH/.claude/.state/ask-ok-t1" ] || { echo "FAIL no-questions missed a real \"you can ask\""; FAIL=1; }
 rm -rf "$NQH"
 # A fresh install gets no setup-review reminder; one a week old does
 SCH=$(mktemp -d)

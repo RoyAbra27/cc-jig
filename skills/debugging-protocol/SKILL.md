@@ -5,8 +5,8 @@ description: The user's debugging rules - scale the process by risk, the repro g
 
 # Debugging protocol
 
-- **Scale by risk (revised 2026-11-11):** a local bug on the first attempt gets repro, fix, rerun the repro. The full protocol (approval before editing, hypothesis ledger) starts after one failed fix attempt, or up front for production or data-loss bugs
-- Full protocol: propose the diagnosis + fix plan for my approval BEFORE editing code
+- **Scale by risk (revised 2026-11-11):** a local bug on the first attempt gets repro, fix, rerun the repro. The full protocol (hypothesis ledger) starts after one failed fix attempt, or up front for production or data-loss bugs
+- Full protocol: state the diagnosis + fix plan BEFORE editing code, then continue
 - **Repro gate (added 2026-11-09):** before hypothesizing, name one command (test, script, curl) you have already run that reproduces my exact symptom and can go green once fixed. No such command yet = building it is the first task
 - **Hypothesis ledger (added 2026-09-01, ranked 2026-11-09):** write 3-5 ranked hypotheses, each with the prediction that would falsify it, and show them to me before testing. Keep them as a `tested_hypotheses` list (hypothesis, evidence, verdict) in the session file (`~/.claude/sessions/`), updated after each attempt; check it before proposing the next attempt and never re-test a ruled-out hypothesis
 - **Cheapest check first (added 2026-11-24):** rerun only the affected unit (one slide, page, span, test), never the whole pipeline. Android styling starts with reading the resolved theme/style chain or a screenshot test (Roborazzi/Paparazzi), not an install
