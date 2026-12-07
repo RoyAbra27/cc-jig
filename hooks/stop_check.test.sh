@@ -12,6 +12,8 @@ edit() { jq -cn --arg i "$1" --arg f "$2" '{type:"assistant",isSidechain:false,m
 write() { jq -cn --arg i "$1" --arg f "$2" '{type:"assistant",isSidechain:false,message:{role:"assistant",content:[{type:"tool_use",id:$i,name:"Write",input:{file_path:$f,content:"x"}}]}}'; }
 bashc() { jq -cn --arg i "$1" --arg c "$2" '{type:"assistant",isSidechain:false,message:{role:"assistant",content:[{type:"tool_use",id:$i,name:"Bash",input:{command:$c}}]}}'; }
 result() { jq -cn --arg i "$1" --argjson e "$2" '{type:"user",isSidechain:false,message:{role:"user",content:[{type:"tool_result",tool_use_id:$i,content:"out",is_error:$e}]}}'; }
+bounced() { jq -cn --arg t "$1" '{type:"user",isSidechain:false,isMeta:true,message:{role:"user",content:("Stop hook feedback:\n" + $t)}}'; }
+said() { jq -cn '{type:"assistant",isSidechain:false,message:{role:"assistant",content:[{type:"text",text:"No check applies: fixtures."}]}}'; }
 
 # case <want block|ok> <name> <transcript lines...>; stop_hook_active comes from $ACTIVE
 case_() {
@@ -62,6 +64,10 @@ case_ ok "scratchpad edit (windows)" "$(user go)" "$(write e1 'C:\Users\u\AppDat
 case_ ok "scratchpad edit (tmp)" "$(user go)" "$(write e1 /tmp/claude/x/a.py)"
 case_ ok "edit before the last user message" "$(user first)" "$(edit e1 /p/src/a.ts)" "$(result e1 false)" "$(user second)"
 case_ block "harness text after the edit is not a user message" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(user '<task-notification>done</task-notification>')"
+B="Code changed after the last passing check (a.ts). Run the project's check."
+case_ ok "edits already bounced once, then a task notification" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(result e1 false)" "$(bounced "$B")" "$(said)" "$(user '<task-notification>done</task-notification>')"
+case_ block "an edit after the earlier bounce" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bounced "$B")" "$(said)" "$(user '<task-notification>done</task-notification>')" "$(edit e2 /p/src/b.ts)" "$(result e2 false)"
+case_ block "another Stop hook's feedback is no boundary" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bounced "Impeccable: fix the contrast.")" "$(said)"
 ACTIVE=true case_ ok "stop_hook_active true" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(result e1 false)"
 
 for c in 'npm test' 'npx vitest run' 'pytest -q' './gradlew testDebugUnitTest' 'bash hooks/x.test.sh' 'cargo test' 'go test ./...' 'cd app && npm run verify:core' 'uv run pytest -q' 'claude plugin validate .'; do check_clears "$c"; done

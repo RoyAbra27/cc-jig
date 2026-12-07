@@ -13,6 +13,7 @@ CHECK = re.compile(
 )
 CODE = re.compile(r"\.(tsx?|[cm]?jsx?|py|kts?|java|gradle|sh|rs|go|swift|cs|rb|php|c|cc|cpp|h|sql)$", re.I)
 CHUNK = 1 << 18
+BOUNCE = "Code changed after the last passing check"
 
 
 def is_check(command):
@@ -56,8 +57,15 @@ def real_user(rec):
     return False
 
 
+def own_bounce(rec):
+    """This gate's earlier feedback: the edits before it were sent back once already, so a turn that
+    a task notification starts does not send them back again."""
+    c = (rec.get("message") or {}).get("content")
+    return rec.get("type") == "user" and rec.get("isMeta") is True and isinstance(c, str) and BOUNCE in c
+
+
 def last_turn(path):
-    """Records after the last real user message, in file order. Reads backwards in chunks, never the whole file."""
+    """Records after the last real user message or this gate's last bounce, in file order. Reads backwards in chunks, never the whole file."""
     out = []
     with open(path, "rb") as f:
         pos = f.seek(0, 2)
@@ -80,7 +88,7 @@ def last_turn(path):
                 rec = json.loads(raw)
                 if rec.get("isSidechain"):
                     continue
-                if real_user(rec):
+                if real_user(rec) or own_bounce(rec):
                     out.reverse()
                     return out
                 out.append(rec)
@@ -121,7 +129,7 @@ def main():
             return
         names = ", ".join(list(dict.fromkeys(os.path.basename(x) for x in files))[-3:])
         reason = (
-            "Code changed after the last passing check (%s). Run the project's check and paste the result, "
+            BOUNCE + " (%s). Run the project's check and paste the result, "
             "or say in one line why no check applies, then stop." % names
         )
         print(json.dumps({"decision": "block", "reason": reason[:299]}))
