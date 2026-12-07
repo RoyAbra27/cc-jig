@@ -16,16 +16,19 @@ CHUNK = 1 << 18
 
 
 def is_check(command):
-    """A check whose own pipeline feeds a pipe reports the last command's status, so it proves nothing."""
-    first = command.strip().split("\n")[0]
-    m = CHECK.search(first)
-    if not m or first.strip() == "":
+    """A check proves something only when the command's exit status is the check's own."""
+    lines = [l for l in command.strip().split("\n") if l.strip() and not l.lstrip().startswith("#")]
+    if not lines:
         return False
-    if re.search(r"\bset\s+-\w*o\s+pipefail\b", first):
-        return True
-    parts = re.split(r"(;|&&|\|\|)", re.sub(r"'[^']*'|\"[^\"]*\"", "", first[m.end(1):]))
-    # After the check only `&&` keeps its exit status: `; echo done` and `|| true` report something else.
-    return "|" not in parts[0] and all(sep == "&&" for sep in parts[1::2])
+    last = lines[-1]  # a multi-line command exits with its last line
+    m = CHECK.search(last)
+    if not m:
+        return False
+    pipefail = re.search(r"\bset\s+-\w*o\s+pipefail\b", "\n".join(lines[:-1]) + "\n" + last[: m.start()])
+    parts = re.split(r"(;|&&|\|\||(?<![>&])&(?![>&]))", re.sub(r"'[^']*'|\"[^\"]*\"", "", last[m.end(1):]))
+    # The check's own pipeline may feed a pipe only under pipefail, and after it only `&&` keeps its exit
+    # status: `; echo done`, `|| true` and `& echo done` report something else.
+    return (pipefail is not None or "|" not in parts[0]) and all(sep == "&&" for sep in parts[1::2])
 
 
 def counts(path):
