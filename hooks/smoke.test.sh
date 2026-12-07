@@ -115,12 +115,18 @@ printf '| Situation | Reach for |\n|---|---|\n| a | `alpha` |\n| b | `beta` |\n|
   printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"Using gamma to check it"}]}}'
   printf '%s\n' '{"type":"user","message":{"content":"<command-name>/delta</command-name>"}}'
   printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__chrome-x__navigate","input":{}}]}}'
+  printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{"subagent_type":"builder","isolation":"worktree","prompt":"x"}}]}}'
+  printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{"subagent_type":"builder","prompt":"x"}}]}}'
+  printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{"prompt":"x"}}]}}'
+  printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{"subagent_type":"general-purpose","model":"sonnet","prompt":"x"}}]}}'
+  printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"Shape: one module"}]}}'
+  printf '%s\n' 'not json "assistant"'
 } > "$R/projects/p/s.jsonl"
 printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"zeta"}}]}}' > "$R/projects/p/subagents/s.jsonl"
 # Windows ships a python3 Store stub that runs nothing; take the first interpreter that executes
 PY=; for c in python3 python; do "$c" -c '' 2>/dev/null && { PY=$c; break; }; done
 OUT=$(HOME="$R" CLAUDE_CONFIG_DIR="$R" "$PY" "$DIR/../scripts/rule-hits.py" 30)
-for want in '| a | alpha | 1 |' '| b | beta | 1 |' '| c | gamma | 1 |' '| d | delta | 1 |' '| e | chrome-x | 1 |' '| f | zeta | 0 |' '| g |  | n/a (names no skill) |'; do
+for want in '| a | alpha | 1 |' '| b | beta | 1 |' '| c | gamma | 1 |' '| d | delta | 1 |' '| e | chrome-x | 1 |' '| f | zeta | 0 |' '| g |  | n/a (names no skill) |' 'isolated writers: 1 of 2' 'general-purpose calls with no model: 1' 'shape notes: 1'; do
   printf '%s' "$OUT" | grep -qF -- "$want" || { echo "FAIL rule-hits.py missing: $want"; printf '%s\n' "$OUT"; FAIL=1; }
 done
 find "$R" -type f -delete; find "$R" -depth -type d -exec rmdir {} \;

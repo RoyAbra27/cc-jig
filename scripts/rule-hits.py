@@ -24,6 +24,7 @@ hits = {n: 0 for _, ns in rows for n in ns}
 cmd_rx = re.compile(r"<command-name>/?([\w:.-]+)</command-name>")
 announce = {n: re.compile(r"\bUsing\b[^\n.]{0,40}\b" + re.escape(n) + r"\b") for n in hits}
 sessions = 0
+iso = writers = nomodel = shape = 0
 for f in glob.glob(os.path.join(CFG, "projects", "**", "*.jsonl"), recursive=True):
     if "subagents" in f or "ab-fixture-" in f or os.path.getmtime(f) < cut:
         continue
@@ -45,6 +46,13 @@ for f in glob.glob(os.path.join(CFG, "projects", "**", "*.jsonl"), recursive=Tru
             if c.get("type") == "tool_use":
                 inp = c.get("input") or {}
                 called = str(inp.get("skill") or inp.get("subagent_type") or "").split(":")[-1]
+                if c.get("name") in ("Agent", "Task"):
+                    st = inp.get("subagent_type") or "general-purpose"
+                    if st == "builder":
+                        writers += 1
+                        iso += inp.get("isolation") == "worktree" or "worktree" in str(inp.get("prompt", "")).lower()
+                    elif st == "general-purpose" and not inp.get("model"):
+                        nomodel += 1
                 if called in hits:
                     hits[called] += 1
                 else:
@@ -54,6 +62,7 @@ for f in glob.glob(os.path.join(CFG, "projects", "**", "*.jsonl"), recursive=Tru
                         if n == first or ("__" + n + "__") in c.get("name", ""):
                             hits[n] += 1
             elif c.get("type") == "text":
+                shape += len(re.findall(r"^Shape:", c.get("text", ""), re.M))
                 for n, rx in announce.items():
                     hits[n] += len(rx.findall(c.get("text", "")))
 
@@ -69,3 +78,8 @@ if os.path.exists(rp):
     print("\n## Ratchet corrections per CLAUDE.md heading\n")
     for k, v in sorted(counts.items(), key=lambda kv: -kv[1]):
         print(f"- {k}: {v}")
+
+print(f"\n## Delegation and shape (last {days} days)\n")
+print(f"- isolated writers: {iso} of {writers}")
+print(f"- general-purpose calls with no model: {nomodel}")
+print(f"- shape notes: {shape}")
