@@ -9,4 +9,6 @@ Output Markdown only, no preamble, in this order:
 
 5. `## Trials` - one row per item in the stdin Trials section: name, days since its start date, sessions that used it, and a verdict: `keep` (used), `wait` (under 14 days), or `remove` (0 uses after 14+ days, with the exact uninstall or move command). Passive items (`-`) get `ask the user`. Then the Ratchet counts, if present, highest first.
 
+6. `## Product focus` - the fix share per repo and the product share (Where the work went) from stdin. Say whether the product share rose or fell against the previous file in reviews/ when one exists, and recommend no new tooling work in a week where it fell.
+
 Keep it under 70 lines. State numbers from stdin as given; mark anything you inferred as (inferred).
