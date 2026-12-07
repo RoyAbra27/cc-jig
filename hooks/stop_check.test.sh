@@ -79,9 +79,11 @@ case_ ok "background check passed, turn-starting notice" "$(user go)" "$(edit e1
 case_ ok "background check passed, mid-turn notice" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)" "$(queued b1 0)"
 case_ block "background check failed" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)" "$(notified b1 1)"
 case_ block "background non-check passed" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'sleep 5')" "$(result b1 false)" "$(notified b1 0)"
-case_ block "notice for another tool id" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)" "$(notified b9 0)"
+case_ block "notice for another tool id does not clear" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)" "$(notified b9 0)" "$(notified b1 1)"
 case_ block "edit while the background check ran" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)" "$(edit e2 /p/src/b.ts)" "$(notified b1 0)"
-case_ block "background check still running" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)"
+case_ ok "background check still running holds the bounce" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)"
+case_ block "edit after a running background check started" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)" "$(edit e2 /p/src/b.ts)"
+case_ block "a notice with no exit code ends the hold" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(bgc b1 'npm test')" "$(result b1 false)" "$(notified b1 0 | sed 's/completed (exit code 0)/was stopped/')"
 ACTIVE=true case_ ok "stop_hook_active true" "$(user go)" "$(edit e1 /p/src/a.ts)" "$(result e1 false)"
 
 for c in 'npm test' 'npx vitest run' 'pytest -q' './gradlew testDebugUnitTest' 'bash hooks/x.test.sh' 'cargo test' 'go test ./...' 'cd app && npm run verify:core' 'uv run pytest -q' 'claude plugin validate .'; do check_clears "$c"; done

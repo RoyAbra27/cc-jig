@@ -14,7 +14,7 @@ CHECK = re.compile(
 CODE = re.compile(r"\.(tsx?|[cm]?jsx?|py|kts?|java|gradle|sh|rs|go|swift|cs|rb|php|c|cc|cpp|h|sql)$", re.I)
 CHUNK = 1 << 18
 BOUNCE = "Code changed after the last passing check"
-DONE = re.compile(r"<tool-use-id>([^<]+)</tool-use-id>.*?<summary>[^<]*\(exit code 0\)</summary>", re.S)
+NOTICE = re.compile(r"<task-notification>.*?<tool-use-id>([^<]+)</tool-use-id>.*?<summary>([^<]*)</summary>", re.S)
 
 
 def is_check(command):
@@ -108,14 +108,15 @@ def last_turn(path):
 
 
 def unchecked_files(records):
-    # files: (edit number, path); bg: id of a background check -> edit number when it started,
-    # so its passing notice clears only the edits made before it ran
+    # files: (edit number, path); bg: id of a running background check -> edit number when it started.
+    # Its notice ends the wait; only exit code 0 clears, and only the edits made before it started.
     files, checks, bg, n = [], set(), {}, 0
     for rec in records:
-        m = DONE.search(notice(rec))
+        m = NOTICE.search(notice(rec))
         if m and m.group(1) in bg:
             start = bg.pop(m.group(1))
-            files = [f for f in files if f[0] >= start]
+            if m.group(2).endswith("(exit code 0)"):
+                files = [f for f in files if f[0] >= start]
         c = (rec.get("message") or {}).get("content")
         if not isinstance(c, list):
             continue
@@ -136,6 +137,10 @@ def unchecked_files(records):
                         checks.add(b.get("id"))
             elif b.get("type") == "tool_result" and b.get("tool_use_id") in checks and b.get("is_error") is not True:
                 files = []
+    # A check still running holds the bounce for what it covers; its notice starts a turn and decides.
+    # ponytail: a background check that never ends (watch mode) holds it until the next user message.
+    if bg:
+        files = [f for f in files if f[0] >= max(bg.values())]
     return [fp for _, fp in files]
 
 
