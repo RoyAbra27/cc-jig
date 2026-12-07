@@ -38,7 +38,7 @@ Judgment calls that come up every time:
 - **Mixed blocks.** A block can hold a record line and an excuse line. Verdict per line; delete only the lines that fail.
 - **Partly stale.** If any clause is false, the comment is Stale: delete it. Rewording is not one of the actions; mention in the report when the true part carried something worth rewriting.
 - **Not stale by nature:** usage headers of scripts, `.env.example` variable docs, comments in already-applied migrations (they record history, so they cannot go out of date), inline notes explaining test data or magic numbers, comments quoting an external system's quirk.
-- **Unenforced constraint.** A comment says "do not remove", "keep in sync with X", "must be called before Y" or "order matters", and nothing in the code enforces it. A comment cannot be enforced, so the next agent cannot trust it; a failing check can. Offer one way to encode it, the cheapest in that codebase (a type, a test or a lint rule), and name the file it would go in. Delete the comment only after the user accepts, the check is in place, and you have seen it fail with the constraint broken. If it cannot be encoded cheaply, or the user declines, keep it as a Decision Record.
+- **Unenforced constraint.** A comment says "do not remove", "keep in sync with X" or "must be called before Y", and nothing in the code enforces it. Offer one way to encode it, the cheapest in that codebase (a type, a test or a lint rule), and name the file it would go in. Delete the comment only after the user accepts, the check is in place, and you have seen it fail with the constraint broken.
 - **Unsure:** keep it and list it under "kept, borderline" in the report. A wrong deletion costs more than a surviving tautology.
 
 ## 3. Delete
