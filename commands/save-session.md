@@ -5,7 +5,7 @@ Save the current session state for continuation in a future session.
 1. Create a file at `~/.claude/sessions/YYYY-MM-DD-<topic>.md` where `<topic>` is a short slug describing what we worked on
 2. Include these sections:
    - **Goal**: What we were trying to accomplish
-   - **Completed**: What was done (with file paths changed)
+   - **Completed**: What was done, each line with one pointer the next session can check (commit id, file path, or the command that showed it)
    - **What worked**: Verified approaches with evidence
    - **What failed**: Attempted approaches that didn't work and why
    - **Could not run**: steps that were blocked from running at all, with the reason (tool or credential absent, suite already red, dependency unavailable). If there were none, write "none" explicitly
