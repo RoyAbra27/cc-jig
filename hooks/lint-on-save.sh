@@ -3,7 +3,13 @@
 # eslint/prettier (nearest node_modules/.bin). No-ops silently when absent.
 # Non-blocking by contract: always exit 0 so a formatter never blocks Claude.
 set -o pipefail
-INPUT=$(cat)
+IFS= read -r -d '' INPUT || true
+# Only TS/JS files and the prompt files below (CLAUDE.md, skill-router.md, SKILL.md, agents/*.md: all .md) can
+# matter; skip jq for anything else. A JSON string ends its path with a quote, so test the ending with one.
+case "$INPUT" in
+  *.ts\"*|*.tsx\"*|*.js\"*|*.jsx\"*|*.mjs\"*|*.cjs\"*|*.md\"*) ;;
+  *) exit 0 ;;
+esac
 FILE=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null)
 [ -z "$FILE" ] && exit 0
 [ -f "$FILE" ] || exit 0

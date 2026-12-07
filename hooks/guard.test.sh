@@ -290,5 +290,9 @@ Co-Authored-By: Bot <b@x>\""
   t 2 "git push --force"' | grep . && FAIL=1
 rm -rf "$OPT"
 
+# Fail-closed paths pinned before the single-jq rewrite: no jq on PATH, input that is not JSON, JSON without tool_name
+printf '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | env PATH=/usr/bin bash "$GUARD" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL missing jq passes"; FAIL=1; }
+printf 'not json' | bash "$GUARD" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL non-JSON input passes"; FAIL=1; }
+printf '{"tool_input":{"command":"ls"}}' | bash "$GUARD" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL input without tool_name passes"; FAIL=1; }
 [ "$FAIL" -eq 0 ] && echo "guard: all cases pass"
 exit "$FAIL"

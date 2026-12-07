@@ -2,72 +2,96 @@
 # PreToolUse(Edit|Write|Bash|PowerShell): hard guard. Exits 2 to BLOCK (stderr = reason
 # shown to Claude). Fires before permission-mode checks, so it holds even under
 # bypassPermissions. Keep patterns narrow; this is a firewall, not a linter.
-INPUT=$(cat)
+# Speed (2026-12-07): process start dominates on Windows, so the hot path starts one jq and nothing else:
+# every field comes out of a single jq call and the pattern checks are bash builtins (m/mi below).
+# Only the commit, CLAUDE.md-size and background-push paths still start processes (git, awk, wc, grep).
 command -v jq >/dev/null || { echo "Blocked by guard hook: jq is not installed, so the guard can't inspect tool calls. Install jq (winget install jqlang.jq / brew install jq / apt install jq)." >&2; exit 2; }
-# Added 2026-11-25 (audit M21): input jq can't read, or without a tool name, fails closed.
-printf '%s' "$INPUT" | jq -e '.tool_name' >/dev/null 2>&1 || { echo "Blocked by guard hook: unreadable hook input (not JSON, or no tool_name)." >&2; exit 2; }
-TOOL=$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
+# Added 2026-11-25 (audit M21): input jq can't read, or without a tool name, fails closed (OK stays unset).
+# @sh quotes every value, so eval only assigns; a non-object tool_input reads as empty fields.
+OK=
+eval "$(jq -r --arg q "'" 'if .tool_name then ((.tool_input | objects) // {}) as $i | (if .tool_name == "Bash" or .tool_name == "PowerShell" then ($i.command // "" | tostring | gsub($q + "[^" + $q + "\n]*" + $q; "") | gsub("\"[^\"\n]*\"";"") | sub("\n+\\z";"")) else "" end) as $u | @sh "OK=1 TOOL=\(.tool_name | tostring) UNQUOTED=\($u) JOINED=\($u | gsub("\n";";") | gsub("[0-9]?>&[0-9]";"")) CMD=\($i.command // "" | tostring) NEW=\($i.content // $i.new_string // "" | tostring) FILE=\($i.file_path // "" | tostring) OLD=\($i.old_string // "" | tostring)" else empty end' 2>/dev/null)"
+[ "$OK" = 1 ] || { echo "Blocked by guard hook: unreadable hook input (not JSON, or no tool_name)." >&2; exit 2; }
+# $(...) used to drop trailing newlines from each value; keep that.
+CMD=${CMD%"${CMD##*[!$'\n']}"}; NEW=${NEW%"${NEW##*[!$'\n']}"}; FILE=${FILE%"${FILE##*[!$'\n']}"}; OLD=${OLD%"${OLD##*[!$'\n']}"}
+
+# m RE TEXT [PRE]: grep -qE over each line of TEXT (^ and $ anchor per line, as grep does). mi: grep -qiE.
+# PRE is a cheap regex naming a token every match of RE contains: a text or line without it skips the big regex,
+# so a command of thousands of lines costs one small match per line instead of one large regcomp.
+m() {
+  local l
+  [[ -z $3 || $2 =~ $3 ]] || return 1
+  if [[ $2 != *$'\n'* ]]; then [[ $2 =~ $1 ]]; return; fi
+  while IFS= read -r l || [ -n "$l" ]; do [[ -z $3 || $l =~ $3 ]] && [[ $l =~ $1 ]] && return 0; done <<<"$2"
+  return 1
+}
+mi() { local r; shopt -s nocasematch; m "$@"; r=$?; shopt -u nocasematch; return $r; }
+# bn PATH: basename into BN. bytes TEXT: byte count (not characters) into BYTES.
+bn() { BN=$1; while [[ $BN == ?*/ ]]; do BN=${BN%/}; done; BN=${BN##*/}; }
+bytes() { local LC_ALL=C; BYTES=${#1}; }
+
 # Added 2026-11-25 (U-1): STYLE_CHECKS=drop in local/choices (written by bootstrap.sh) skips the owner's
 # style checks (em-dash, Co-Authored-By) only; every safety rule still runs.
 STYLE=1
-grep -qx 'STYLE_CHECKS=drop' "$(dirname "${BASH_SOURCE[0]}")/../local/choices" 2>/dev/null && STYLE=""
+HERE=${BASH_SOURCE[0]%/*}; [ "$HERE" = "${BASH_SOURCE[0]}" ] && HERE=.
+if [ -f "$HERE/../local/choices" ]; then
+  while IFS= read -r l || [ -n "$l" ]; do [ "$l" = 'STYLE_CHECKS=drop' ] && STYLE=""; done < "$HERE/../local/choices"
+fi
 
 if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
-  CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)
   # Narrowed 2026-10-29: rm/push match only outside quotes, so a grep pattern or echo that
   # names them passes; DROP/TRUNCATE still match quoted text because SQL arrives quoted.
   # ponytail: quote stripping is per line, and `bash -c "rm -rf x"` now passes; the
   # auto-mode classifier is the backstop. Cases live in guard.test.sh.
   # The background push block also leaves to the classifier: git aliases (alias.*), eval, sh -c, a quoted "git".
-  UNQUOTED=$(printf '%s' "$CMD" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g")
   # Revised 2026-11-25 (audit M1): both rm -rf exceptions apply only to one line with no quote, backtick or /..,
   # matched on the raw command, so a second line or a quoted target can't ride along.
   case "$CMD" in
     *$'\n'*|*$'\r'*|*\"*|*\'*|*\`*|*/..*) ;;
     *)
       # Added 2026-11-10: SDD plan workspaces are git-ignored scratch; allow rm -rf when every target is under .superpowers/sdd/.
-      if printf '%s' "$CMD" | grep -qE '^[[:space:]]*rm[[:space:]]+-rf([[:space:]]+(\./)?\.superpowers/sdd/[A-Za-z0-9._-]+/?)+[[:space:]]*$'; then exit 0; fi
+      if [[ $CMD =~ ^[[:space:]]*rm[[:space:]]+-rf([[:space:]]+(\./)?\.superpowers/sdd/[A-Za-z0-9._-]+/?)+[[:space:]]*$ ]]; then exit 0; fi
       # Added 2026-11-25 (user-approved): a background session's own scratch ($CLAUDE_JOB_DIR/tmp) is disposable;
       # 4 rm -rf blocks since 11-20 were scratch cleanup. Literal variable only, so a typo can't widen it.
-      if printf '%s' "$CMD" | grep -qE '^[[:space:]]*rm[[:space:]]+-rf([[:space:]]+\$\{?CLAUDE_JOB_DIR\}?/tmp/[A-Za-z0-9._-]+/?)+[[:space:]]*$'; then exit 0; fi ;;
+      if m '^[[:space:]]*rm[[:space:]]+-rf([[:space:]]+\$\{?CLAUDE_JOB_DIR\}?/tmp/[A-Za-z0-9._-]+/?)+[[:space:]]*$' "$CMD"; then exit 0; fi ;;
   esac
   # Widened 2026-11-25 (audit M6): split rm flags (-r -f, --recursive --force) and every force-push spelling
   # (-uf, +refspec, --force-with-lease: the user runs any force push).
-  if printf '%s' "$UNQUOTED" | grep -qiE '(^|[[:space:];&|])rm[[:space:]]+-[a-z]*r[a-z]*f|[[:space:]]rm[[:space:]]+-[a-z]*f[a-z]*r|(^|[[:space:];&|])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)([[:space:]]|$)|(^|[[:space:];&|])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)([[:space:]]|$)|git[[:space:]]+push([[:space:]]+[^;&|]*)?[[:space:]](--force[a-z-]*([[:space:]]|=|$)|-[a-z]*f[a-z]*([[:space:]]|$)|\+[^[:space:];&|])'     || printf '%s' "$CMD" | grep -qiE 'DROP[[:space:]]+(TABLE|DATABASE|SCHEMA)|TRUNCATE[[:space:]]+TABLE'; then
+  if mi '(^|[[:space:];&|])rm[[:space:]]+-[a-z]*r[a-z]*f|[[:space:]]rm[[:space:]]+-[a-z]*f[a-z]*r|(^|[[:space:];&|])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)([[:space:]]|$)|(^|[[:space:];&|])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)([[:space:]]|$)|git[[:space:]]+push([[:space:]]+[^;&|]*)?[[:space:]](--force[a-z-]*([[:space:]]|=|$)|-[a-z]*f[a-z]*([[:space:]]|$)|\+[^[:space:];&|])' "$UNQUOTED" 'rm|push' \
+     || mi 'DROP[[:space:]]+(TABLE|DATABASE|SCHEMA)|TRUNCATE[[:space:]]+TABLE' "$CMD" 'DROP|TRUNCATE'; then
     echo "Blocked by guard hook: command matches a destructive pattern (rm -rf / git push --force / DROP|TRUNCATE). If this is truly intended, run it yourself in the terminal." >&2
     exit 2
   fi
   # Added 2026-11-25: background sessions (CLAUDE_JOB_DIR set; CLAUDE_CODE_SESSION_KIND does not
   # reach hooks, probed on 2.1.332) push and open draft PRs without asking. Block both; the user pushes.
   # Widened 2026-11-25 (audit M4): (git push), git.exe, /usr/bin/git, any git options, subtree push, gh pr new, gh api .../pulls.
-  if [ -n "$CLAUDE_JOB_DIR" ] && printf '%s' "$UNQUOTED" | grep -qE '(^|[;&|(`[:space:]/])(git(\.exe)?([[:space:]]+-[^[:space:];&|]+([[:space:]]+[^-[:space:];&|][^[:space:];&|]*)?)*[[:space:]]+(subtree[[:space:]]+)?push|gp|gh[[:space:]]+pr[[:space:]]+(create|new)|gh[[:space:]]+api[^;&|]*pulls)([[:space:];&|)`]|$)'; then
+  if [ -n "$CLAUDE_JOB_DIR" ] && m '(^|[;&|(`[:space:]/])(git(\.exe)?([[:space:]]+-[^[:space:];&|]+([[:space:]]+[^-[:space:];&|][^[:space:];&|]*)?)*[[:space:]]+(subtree[[:space:]]+)?push|gp|gh[[:space:]]+pr[[:space:]]+(create|new)|gh[[:space:]]+api[^;&|]*pulls)([[:space:];&|)`]|$)' "$UNQUOTED" 'git|gp|gh'; then
     REPO=$(printf '%s' "$CMD" | grep -oE "git[[:space:]]+-C[[:space:]]+(\"[^\"]+\"|'[^']+'|[^[:space:];&|]+)" | head -1 | sed -E "s/^git[[:space:]]+-C[[:space:]]+//; s/^[\"']//; s/[\"']\$//")
     REPO=$(cd "${REPO:-.}" 2>/dev/null && pwd || echo "${REPO:-$(pwd)}")
     echo "Blocked by guard hook: background sessions never push or open PRs. Commit, then tell the user to run: git -C \"$REPO\" push origin $(git -C "$REPO" branch --show-current 2>/dev/null || echo '<branch>')" >&2
     exit 2
   fi
   # Added 2026-11-25: uninstall or pm clear wipes app data on the device (sessions recorded on the phone).
-  if printf '%s' "$UNQUOTED" | grep -qE '(^|[;&|[:space:]])adb([[:space:]]+-s[[:space:]]+[^[:space:]]+)?[[:space:]]+(uninstall|shell[[:space:]]+pm[[:space:]]+clear)[[:space:]]'; then
+  if m '(^|[;&|[:space:]])adb([[:space:]]+-s[[:space:]]+[^[:space:]]+)?[[:space:]]+(uninstall|shell[[:space:]]+pm[[:space:]]+clear)[[:space:]]' "$UNQUOTED" adb; then
     echo "Blocked by guard hook: adb uninstall / pm clear deletes the app's data on the device. If intended, run it yourself in the terminal." >&2
     exit 2
   fi
   # Added 2026-11-09 (ported from mattpocock git-guardrails): commands that discard local work.
   # Case-sensitive on purpose: `branch -d` (merged only) must pass while `-D` blocks.
-  if printf '%s' "$UNQUOTED" | grep -qE 'git[[:space:]]+(reset[[:space:]]+([^;&|]*[[:space:]])?--hard|clean[[:space:]]+([^;&|]*[[:space:]])?-[a-zA-Z]*f|branch[[:space:]]+([^;&|]*[[:space:]])?-D([[:space:]]|$)|(checkout|restore)[[:space:]]+(--[[:space:]]+)?\.([[:space:];&|]|$))'; then
+  if m 'git[[:space:]]+(reset[[:space:]]+([^;&|]*[[:space:]])?--hard|clean[[:space:]]+([^;&|]*[[:space:]])?-[a-zA-Z]*f|branch[[:space:]]+([^;&|]*[[:space:]])?-D([[:space:]]|$)|(checkout|restore)[[:space:]]+(--[[:space:]]+)?\.([[:space:];&|]|$))' "$UNQUOTED" git; then
     echo "Blocked by guard hook: command discards local work (git reset --hard / clean -f / branch -D / checkout . / restore .). If this is truly intended, run it yourself in the terminal." >&2
     exit 2
   fi
   # Added 2026-09-01 (ratchet): no bot attribution trailers in commits.
   # Narrowed 2026-09-02: `git commit` must start a command segment, so the strings inside a
   # quoted test script or heredoc do not trigger it.
-  if [ -n "$STYLE" ] && printf '%s' "$CMD" | grep -qE '(^|&&|;|\|)[[:space:]]*git[[:space:]]+commit' && printf '%s' "$CMD" | grep -qi 'co-authored-by'; then
+  if [ -n "$STYLE" ] && m '(^|&&|;|\|)[[:space:]]*git[[:space:]]+commit' "$CMD" commit && [[ ${CMD,,} == *co-authored-by* ]]; then
     echo "Blocked by guard hook: commit message contains a Co-Authored-By trailer. Re-run the commit without any bot attribution line (CLAUDE.md rule)." >&2
     exit 2
   fi
   # Added 2026-12-06 (was a CLAUDE.md line): conventional commit subject. Read from the -m string of the first
   # git commit, or from the first heredoc line when -m holds $(cat <<EOF ...); a message from -F, an editor or a
   # variable is not inspected.
-  if [ -n "$STYLE" ] && printf '%s' "$CMD" | grep -qE '(^|&&|;|\|)[[:space:]]*git[[:space:]]+([^;&|]*[[:space:]])?commit([[:space:]]|$)'; then
+  if [ -n "$STYLE" ] && m '(^|&&|;|\|)[[:space:]]*git[[:space:]]+([^;&|]*[[:space:]])?commit([[:space:]]|$)' "$CMD" commit; then
     SUBJECT=$(printf '%s\n' "$CMD" | awk '
       heredoc { print; exit }
       match($0, /git[[:space:]]+([^;&|]*[[:space:]])?commit([[:space:]]|$)/) {
@@ -76,7 +100,7 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
         s = substr(rest, RSTART + RLENGTH)
         if (s ~ /^\$\(cat[[:space:]]*<</) { heredoc = 1; next }
         sub(/["'\''].*$/, "", s); print s; exit }')
-    if [ -n "$SUBJECT" ] && ! printf '%s' "$SUBJECT" | grep -qE '^[[:space:]]*((feat|fix|refactor|docs|test|chore|perf|build|ci|style|revert)(\([^)]+\))?!?: |Merge |Revert "|(fixup|squash|amend)! |\$)'; then
+    if [ -n "$SUBJECT" ] && ! m '^[[:space:]]*((feat|fix|refactor|docs|test|chore|perf|build|ci|style|revert)(\([^)]+\))?!?: |Merge |Revert "|(fixup|squash|amend)! |\$)' "$SUBJECT"; then
       echo "Blocked by guard hook: the commit subject is not a conventional commit. Start it with feat:, fix:, refactor:, docs:, test:, chore:, perf:, build:, ci:, style: or revert: (a scope in brackets is fine)." >&2
       exit 2
     fi
@@ -84,18 +108,20 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
   # Added 2026-12-06 (was a CLAUDE.md line since 2026-10-29): a check piped into tail/head/grep/tee reports the
   # pipe's status, so a commit chained after it lands on a red suite. Same command only; the proof mod reports
   # a piped check in an earlier call. The command list mirrors CHECK in mods/proof/hooks/register.ts.
+  # The regex needs a literal | and `commit`, so the line-joining and redirect-stripping run only when both appear.
   CHECKS='(npm[[:space:]]+(run[[:space:]]+)?(test|verify[a-z:-]*|lint|typecheck|build|check)|npx[[:space:]]+(vitest|jest|tsc|eslint)|tsc|vitest|jest|pytest|ruff[[:space:]]+check|mypy|(\./)?gradlew[^;&|]*|bash[[:space:]]+[^;&|[:space:]]*\.test\.sh|cargo[[:space:]]+(test|check|build)|go[[:space:]]+test|claude[[:space:]]+plugin[[:space:]]+test)'
-  if ! printf '%s' "$CMD" | grep -q 'pipefail' \
-     && printf '%s' "$UNQUOTED" | tr '\n' ';' | sed -E 's/[0-9]?>&[0-9]//g' | grep -qE "(^|[;&|[:space:]])$CHECKS([[:space:]][^;&|]*)?\|[[:space:]]*(tail|head|grep|tee)[^;&]*(&&|;).*git[[:space:]]+([^;&|]*[[:space:]])?commit([[:space:]]|\$)"; then
-    echo "Blocked by guard hook: a check piped into tail/head/grep/tee exits with the pipe's status, so this commit would not depend on it. Run the check alone, read its exit code, then commit." >&2
-    exit 2
+  if [[ $CMD != *pipefail* && $UNQUOTED == *'|'* && $UNQUOTED == *commit* ]]; then
+    if m "(^|[;&|[:space:]])$CHECKS([[:space:]][^;&|]*)?\|[[:space:]]*(tail|head|grep|tee)[^;&]*(&&|;).*git[[:space:]]+([^;&|]*[[:space:]])?commit([[:space:]]|\$)" "$JOINED"; then
+      echo "Blocked by guard hook: a check piped into tail/head/grep/tee exits with the pipe's status, so this commit would not depend on it. Run the check alone, read its exit code, then commit." >&2
+      exit 2
+    fi
   fi
   # Added 2026-09-02 (ratchet): no secret-shaped strings in what Claude commits.
   # ponytail: regex grep on the staged diff; swap for gitleaks if false negatives show up.
-  if printf '%s' "$CMD" | grep -qE 'git[[:space:]]+commit'; then
+  if m 'git[[:space:]]+commit' "$CMD" commit; then
     SECRET_RE='(^|[^A-Za-z0-9_])(sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})|BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY'
     DIFF=$(git diff --cached -U0 2>/dev/null)
-    if printf '%s' "$CMD" | grep -qE '(^|[[:space:]])(-[a-zA-Z]*a[a-zA-Z]*|--all)([[:space:]]|$)'; then
+    if m '(^|[[:space:]])(-[a-zA-Z]*a[a-zA-Z]*|--all)([[:space:]]|$)' "$CMD"; then
       DIFF="$DIFF
 $(git diff HEAD -U0 2>/dev/null)"
     fi
@@ -120,26 +146,26 @@ $(git diff HEAD -U0 2>/dev/null)"
   fi
   # Added 2026-12-06 (ratchet: the CLAUDE.md rule since 2026-10-26): a bare pip install skips the project's
   # lockfile. Only at the start of a command segment, so a Dockerfile line or prose that names it passes.
-  if printf '%s' "$UNQUOTED" | grep -qE '(^|[;&|(])[[:space:]]*(sudo[[:space:]]+)?(pip[0-9.]*|py(thon[0-9.]*)?(\.exe)?[[:space:]]+-m[[:space:]]+pip)[[:space:]]+install([[:space:]]|$)'; then
+  if m '(^|[;&|(])[[:space:]]*(sudo[[:space:]]+)?(pip[0-9.]*|py(thon[0-9.]*)?(\.exe)?[[:space:]]+-m[[:space:]]+pip)[[:space:]]+install([[:space:]]|$)' "$UNQUOTED" pip; then
     echo "Blocked by guard hook: bare pip install. In a uv project (pyproject.toml + uv.lock) use uv add; where there is no lockfile use uv pip install." >&2
     exit 2
   fi
   # Added 2026-11-16 (ratchet, 3rd credential leak into the chat): never dump
   # a credential-looking file into the chat. Counts (`wc -c`, `grep -c`) and key names still pass.
   SECRET_FILE='([^[:space:]/\\]*(passw|cred|secret|token)[^[:space:]/\\]*\.txt|users[ _]data[^[:space:]]*\.txt|(^|[[:space:]/\\"'"'"'])\.env([[:space:]"'"'"']|$))'
-  if printf '%s' "$CMD" | grep -qiE "(^|[;&|(]|[[:space:]])(cat|head|tail|less|more|type|bat|Get-Content|gc|sed[[:space:]]+-n)([[:space:]][^;&|]*)?$SECRET_FILE"; then
+  if mi "(^|[;&|(]|[[:space:]])(cat|head|tail|less|more|type|bat|Get-Content|gc|sed[[:space:]]+-n)([[:space:]][^;&|]*)?$SECRET_FILE" "$CMD" 'passw|cred|secret|token|users[ _]data|\.env'; then
     echo "Blocked by guard hook: that prints a credential-looking file (password/cred/token .txt, users_data .txt, .env) into the chat. Check it with wc -c / grep -c, or read .env key names only (grep -oE '^[A-Z_]+=' .env)." >&2
     exit 2
   fi
   # Added 2026-11-16 (ratchet): killing every node/python by image name takes down unrelated tools
   # (MCP servers, other sessions); CLAUDE.md says kill leftovers by PID (`taskkill //F //T //PID <pid>`).
-  if printf '%s' "$UNQUOTED" | grep -qiE 'taskkill[^;&|]*[/-]+IM[[:space:]]+"?(node|python|pythonw)(\.exe)?|(^|[;&|[:space:]])(pkill|killall)[[:space:]]+(-[a-z0-9]+[[:space:]]+)*(node|python3?)([[:space:]]|$)|Stop-Process[^;&|]*-Name[[:space:]]+"?(node|python)'; then
+  if mi 'taskkill[^;&|]*[/-]+IM[[:space:]]+"?(node|python|pythonw)(\.exe)?|(^|[;&|[:space:]])(pkill|killall)[[:space:]]+(-[a-z0-9]+[[:space:]]+)*(node|python3?)([[:space:]]|$)|Stop-Process[^;&|]*-Name[[:space:]]+"?(node|python)' "$UNQUOTED" 'taskkill|pkill|killall|Stop-Process'; then
     echo "Blocked by guard hook: that kills every node/python process on the machine. Kill the leftover by PID instead (find it with netstat -ano | grep :<port>, then taskkill //F //T //PID <pid>)." >&2
     exit 2
   fi
   # Added 2026-11-25 (ratchet: "edit files with Edit" was ignored; a sed replacement holding \Users became \U,
   # uppercasing the rest of the line). In-place sed with any backslash goes through the Edit tool instead.
-  if printf '%s' "$CMD" | grep -qE '(^|[;&|[:space:]/])sed([[:space:]]+-[^[:space:]]+)*[[:space:]]+(-[a-zA-Z]*i|--in-place)' && printf '%s' "$CMD" | grep -q '\\'; then
+  if [[ $CMD == *'\'* ]] && m '(^|[;&|[:space:]/])sed([[:space:]]+-[^[:space:]]+)*[[:space:]]+(-[a-zA-Z]*i|--in-place)' "$CMD" sed; then
     echo "Blocked by guard hook: in-place sed with a backslash, which Git Bash and sed escapes can mangle (\\U uppercases, \\1 refers back). Make the change with the Edit tool." >&2
     exit 2
   fi
@@ -147,16 +173,21 @@ $(git diff HEAD -U0 2>/dev/null)"
   # in a heredoc fed to python/node get mangled through Git Bash. Heredocs without a backslash still pass.
   # Widened 2026-12-06: an interpreter called by path at the start of a command (C:/Python312/python.exe - <<EOF)
   # walked past this and turned a backslash-zero into a NUL byte in a test file.
-  if printf '%s' "$CMD" | grep -q '<<' \
-     && printf '%s\n' "$CMD" | grep '<<' | grep -qE '(^|[^[:alnum:]_./-])(python[0-9.]*(\.exe)?|py|node)([[:space:]]|$)|(^|[;&|(])[[:space:]]*[^[:space:];&|<>]*/(python[0-9.]*|node)(\.exe)?([[:space:]]|$)'; then
-    # Only the lines between `<<DELIM` and DELIM, so text after the terminator does not count.
-    HEREDOC_BODY=$(printf '%s\n' "$CMD" | awk '
-      f { t = $0; sub(/^\t+/, "", t); if (t == d) f = 0; else print; next }
-      /<</ { s = $0; sub(/.*<<-?[[:space:]]*/, "", s); sub(/^["'\''\\]/, "", s)
-             if (match(s, /^[A-Za-z0-9_]+/)) { d = substr(s, 1, RLENGTH); f = 1 } }')
-    if printf '%s' "$HEREDOC_BODY" | grep -qF '\'; then
-      echo "Blocked by guard hook: a heredoc fed to python/node contains a backslash, which Git Bash can mangle. Write the script to a file with the Write tool and run the file." >&2
-      exit 2
+  if [[ $CMD == *'<<'* ]]; then
+    HD=
+    while IFS= read -r l || [ -n "$l" ]; do
+      [[ $l == *'<<'* ]] && m '(^|[^[:alnum:]_./-])(python[0-9.]*(\.exe)?|py|node)([[:space:]]|$)|(^|[;&|(])[[:space:]]*[^[:space:];&|<>]*/(python[0-9.]*|node)(\.exe)?([[:space:]]|$)' "$l" && { HD=1; break; }
+    done <<<"$CMD"
+    if [ -n "$HD" ]; then
+      # Only the lines between `<<DELIM` and DELIM, so text after the terminator does not count.
+      HEREDOC_BODY=$(printf '%s\n' "$CMD" | awk '
+        f { t = $0; sub(/^\t+/, "", t); if (t == d) f = 0; else print; next }
+        /<</ { s = $0; sub(/.*<<-?[[:space:]]*/, "", s); sub(/^["'\''\\]/, "", s)
+               if (match(s, /^[A-Za-z0-9_]+/)) { d = substr(s, 1, RLENGTH); f = 1 } }')
+      if [[ $HEREDOC_BODY == *'\'* ]]; then
+        echo "Blocked by guard hook: a heredoc fed to python/node contains a backslash, which Git Bash can mangle. Write the script to a file with the Write tool and run the file." >&2
+        exit 2
+      fi
     fi
   fi
   exit 0
@@ -165,14 +196,12 @@ fi
 # Added 2026-09-01 (ratchet): no em-dashes in new Edit|Write content; use '-'.
 # ponytail: edits whose old_string already has an em-dash are exempt, so
 # preserving existing text never blocks; tighten to per-occurrence diff if abused.
-EMDASH=$(printf '\342\200\224')
-NEW=$(printf '%s' "$INPUT" | jq -r '.tool_input.content // .tool_input.new_string // empty' 2>/dev/null)
+EMDASH=$'\342\200\224'
 # Narrowed 2026-09-02: throwaway scripts in the session scratchpad are exempt; the rule is
 # about files that ship.
-TARGET=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null | tr '\\' '/')
-if [ -n "$STYLE" ] && printf '%s' "$NEW" | grep -qF "$EMDASH" && ! printf '%s' "$TARGET" | grep -qE 'AppData/Local/Temp/claude/|^/tmp/claude'; then
-  OLD=$(printf '%s' "$INPUT" | jq -r '.tool_input.old_string // empty' 2>/dev/null)
-  if ! printf '%s' "$OLD" | grep -qF "$EMDASH"; then
+TARGET=${FILE//\\//}
+if [ -n "$STYLE" ] && [[ $NEW == *"$EMDASH"* ]] && ! m 'AppData/Local/Temp/claude/|^/tmp/claude' "$TARGET"; then
+  if [[ $OLD != *"$EMDASH"* ]]; then
     echo "Blocked by guard hook: new content contains an em-dash. Use a regular hyphen (-) per CLAUDE.md. Edits preserving existing em-dashes are allowed." >&2
     exit 2
   fi
@@ -182,23 +211,25 @@ fi
 # every request, so an edit that grows it past the ceiling is blocked. Lower the number when the file shrinks.
 # ponytail: an Edit is sized as one replacement (replace_all undercounts); a Bash write is seen only by text.test.sh.
 CLAUDE_MD_MAX=6100
-if [ -n "$STYLE" ] && [ "$(basename "$TARGET")" = CLAUDE.md ] && [ -f "$(dirname "$TARGET")/hooks/guard.sh" ]; then
-  NOW=$(wc -c < "$TARGET" 2>/dev/null || echo 0)
-  AFTER=$(printf '%s' "$NEW" | wc -c)
-  if [ "$TOOL" != "Write" ]; then
-    WAS=$(printf '%s' "$INPUT" | jq -r '.tool_input.old_string // empty' 2>/dev/null)
-    AFTER=$(( NOW - $(printf '%s' "$WAS" | wc -c) + AFTER ))
-  fi
-  if [ "$AFTER" -gt "$CLAUDE_MD_MAX" ] && [ "$AFTER" -gt "$NOW" ]; then
-    echo "Blocked by guard hook: CLAUDE.md would be about $AFTER bytes, over its ceiling of $CLAUDE_MD_MAX. It loads on every request: replace or merge an existing rule, or make this one a hook or a skill." >&2
-    exit 2
+bn "$TARGET"
+if [ -n "$STYLE" ] && [ "$BN" = CLAUDE.md ]; then
+  DN=${TARGET%/*}; [ "$DN" = "$TARGET" ] && DN=.
+  if [ -f "$DN/hooks/guard.sh" ]; then
+    NOW=$(wc -c < "$TARGET" 2>/dev/null || echo 0)
+    bytes "$NEW"; AFTER=$BYTES
+    if [ "$TOOL" != "Write" ]; then
+      bytes "$OLD"; AFTER=$(( NOW - BYTES + AFTER ))
+    fi
+    if [ "$AFTER" -gt "$CLAUDE_MD_MAX" ] && [ "$AFTER" -gt "$NOW" ]; then
+      echo "Blocked by guard hook: CLAUDE.md would be about $AFTER bytes, over its ceiling of $CLAUDE_MD_MAX. It loads on every request: replace or merge an existing rule, or make this one a hook or a skill." >&2
+      exit 2
+    fi
   fi
 fi
 
 # Edit|Write: protect secrets, lockfiles, and .git internals.
-FILE=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null)
 [ -z "$FILE" ] && exit 0
-BASE=$(basename "$FILE")
+bn "$FILE"; BASE=$BN
 
 # Allow the harmless env templates that are meant to be edited/committed.
 case "$BASE" in

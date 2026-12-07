@@ -4,7 +4,10 @@
 # (written by plan-redteam step 6) or an explicit opt-out line "red-team: skip - <reason>" (short plans only, see below).
 # PostToolUse(Write|Edit) on docs/superpowers/{plans,specs}/*.md: reminder only (no single
 # tool call means "about to execute" there, so it cannot block).
-INPUT=$(cat)
+IFS= read -r -d '' INPUT || true
+# Started jq for every Edit and Write; only a plan-mode exit or a path under superpowers/ can concern this hook
+# (`superpowers`, not `docs/superpowers/`, so a JSON-escaped Windows path still reaches the checks below).
+[[ $INPUT == *'"ExitPlanMode"'* || $INPUT == *superpowers* ]] || exit 0
 TOOL=$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 if [ "$TOOL" = "ExitPlanMode" ]; then
