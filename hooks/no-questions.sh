@@ -29,7 +29,7 @@ case "$EVENT" in
   PreToolUse)
     if [ ! -f "$FLAG" ]; then
       jq -n '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny",
-        permissionDecisionReason: "Questions are off unless the user says \"you can ask\" or \"grill me\". Pick the most sensible option, name the choice in one line, and continue. A destructive or irreversible step still waits: list it at the end as a blocked step instead of asking."}}'
+        permissionDecisionReason: "Questions are off unless the user says \"you can ask\" or \"grill me\". Pick the most sensible option, name the choice in one line, and continue. A choice that changes what gets built, or writes a rule into config, goes to the user as text (options, your pick first) and ends the turn. A destructive or irreversible step still waits: list it at the end as a blocked step instead of asking."}}'
     fi
     ;;
 esac
