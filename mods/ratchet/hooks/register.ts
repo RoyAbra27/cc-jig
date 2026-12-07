@@ -25,7 +25,7 @@ export const list = (s: Store): string => {
 }
 
 export const notice = (heading: string): string =>
-  `Ratchet: "${heading}" has now been corrected ${THRESHOLD} times. Per the Ratchet rule, propose converting it into a hook (guard.sh) instead of another reminder.`
+  `Ratchet: "${heading}" has now been corrected ${THRESHOLD} times. Per the Ratchet rule, propose the strongest layer that fits (a type, a lint or CI check, a test, a hook) instead of another reminder.`
 
 type Env = { env: { get: (n: 'USERPROFILE' | 'HOME') => Promise<string | undefined> } }
 type Fs = Env & { fs: { read: (p: string) => Promise<string> } }

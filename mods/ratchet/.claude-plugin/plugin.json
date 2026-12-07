@@ -1,7 +1,7 @@
 {
   "name": "ratchet",
-  "version": "0.1.1",
-  "description": "Ratchet counter: counts corrections per CLAUDE.md heading (regex prefilter + Haiku classify) and suggests a hook at 3. /ratchet lists counts.",
+  "version": "0.1.2",
+  "description": "Ratchet counter: counts corrections per CLAUDE.md heading (regex prefilter + Haiku classify) and suggests a stronger layer at 3. /ratchet lists counts.",
   "author": {
     "name": "RoyAbra27",
     "url": "https://github.com/RoyAbra27"
