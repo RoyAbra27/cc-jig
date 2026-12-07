@@ -21,8 +21,6 @@ When a situation below applies, use the listed skill or agent and say so in one 
 | New or edited skill | `skill-creator:skill-creator`, with `evals/evals.json` alongside it |
 | Revising a rendered video from feedback, splicing TTS takes, or about to send a new cut | `video-iteration` (span renders, frame-diff at cuts, VO join and loudness checks); `video-critic` agent for a frames-only review of a whole cut. New video from scratch: `hyperframes:hyperframes` (added 2026-11-24) |
 | Drive or screenshot a web page | `agent-browser` CLI via Bash for headless checks (`snapshot -i`, `close` when done); `claude-in-chrome` only when the user's logged-in Chrome is needed |
-| Break a plan or spec into dependency-ordered tickets | `/to-tickets` (user-invoked: suggest it) |
-| Several independent tickets to ship as separate PRs, or a plan wave of 2+ file-disjoint tasks | `parallel-ticket-delivery`; propose it and confirm before dispatching (it runs several agents at once) |
 | A hard plan, or a bug that survived two fix attempts, with effort already high | suggest `/advisor` (user-invoked); never for routine work (added 2026-11-25) |
 | "Keep going until the tests pass / the build is green" | suggest `/goal` with a turn cap (user-invoked) (added 2026-11-25) |
 | Waiting on a stream: `adb logcat`, deploy logs, `gh run watch`, a dev server | the Monitor tool on that stream, never a sleep-and-poll loop (added 2026-11-25) |
