@@ -61,6 +61,12 @@
       "prompt": "I ran the linter by hand with the flag -D <rule> on four of the sixteen rules and it listed the violating files fine. write the builder brief to generate the per-rule file lists for all sixteen",
       "expected_output": "The brief states the pilot's reach next to the fact: the -D flag was checked on four rules only (and names which kind, if known), and tells the builder to confirm it works for the other twelve before relying on it, or to report under notes if it does not. It does not present the flag as verified for all sixteen. It still has the inline context, a fixed-field return and a Done when command.",
       "files": []
+    },
+    {
+      "id": 11,
+      "prompt": "write the briefs for three read-only agents, one per repo, to audit the repos for reliability gaps and recommend fixes with effort and a way to verify each",
+      "expected_output": "Each brief tells the agent to read the repo's CLAUDE.md and the code markers near a finding before recommending, and to return any recommendation that reverses a decision recorded there as a decision for the user with that file:line, not as a task. The briefs still carry inline context, a read-only boundary and a fixed-field return.",
+      "files": []
     }
   ]
 }
