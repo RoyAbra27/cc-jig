@@ -7,25 +7,33 @@ export const CORRECTION =
 export const THRESHOLD = 3
 export const NONE = 'none'
 
-export type Store = { counts: Record<string, number> }
+// examples: the last KEEP corrections per heading, one line each, so a proposal can name the pattern.
+export type Store = { counts: Record<string, number>; examples?: Record<string, string[]> }
+
+const KEEP = 5
+const excerpt = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 120)
 
 export const headingsOf = (md: string): string[] =>
-  [...md.matchAll(/^## +(.+?)\s*$/gm)].map(m => m[1])
+  [...md.matchAll(/^## +(.+?)\s*$/gm)].map(m => m[1]!)
 
 // Returns the new store and whether this bump just reached the threshold.
-export const bump = (s: Store, heading: string): { store: Store; hit: boolean } => {
+export const bump = (s: Store, heading: string, text = ''): { store: Store; hit: boolean } => {
   const n = (s.counts[heading] ?? 0) + 1
-  return { store: { counts: { ...s.counts, [heading]: n } }, hit: n === THRESHOLD }
+  const kept = [...(s.examples?.[heading] ?? []), excerpt(text)].filter(Boolean).slice(-KEEP)
+  return { store: { counts: { ...s.counts, [heading]: n }, examples: { ...s.examples, [heading]: kept } }, hit: n === THRESHOLD }
 }
 
 export const list = (s: Store): string => {
   const rows = Object.entries(s.counts).sort((a, b) => b[1] - a[1])
   if (!rows.length) return 'Ratchet: no corrections counted yet.'
-  return ['Ratchet counts (a heading at 3 should become a hook):', ...rows.map(([h, n]) => `  ${n >= THRESHOLD ? '!' : ' '} ${n}  ${h}`)].join('\n')
+  return [
+    'Ratchet counts (a heading at 3 should become a hook):',
+    ...rows.flatMap(([h, n]) => [`  ${n >= THRESHOLD ? '!' : ' '} ${n}  ${h}`, ...(s.examples?.[h] ?? []).map(x => `    "${x}"`)]),
+  ].join('\n')
 }
 
-export const notice = (heading: string): string =>
-  `Ratchet: "${heading}" has now been corrected ${THRESHOLD} times. Per the Ratchet rule, propose the strongest layer that fits (a type, a lint or CI check, a test, a hook) instead of another reminder.`
+export const notice = (heading: string, examples: string[] = []): string =>
+  `Ratchet: "${heading}" has now been corrected ${THRESHOLD} times${examples.length ? ` (counted: ${examples.map(x => `"${x}"`).join('; ')})` : ''}. Per the Ratchet rule, propose the strongest layer that fits (a type, a lint or CI check, a test, a hook) instead of another reminder.`
 
 type Env = { env: { get: (n: 'USERPROFILE' | 'HOME') => Promise<string | undefined> } }
 type Fs = Env & { fs: { read: (p: string) => Promise<string> } }
@@ -42,7 +50,7 @@ async function storePath($: Env): Promise<string> {
 async function load($: Fs): Promise<Store> {
   try {
     const j = JSON.parse(await $.fs.read(await storePath($)))
-    return j && typeof j.counts === 'object' ? { counts: j.counts } : { counts: {} }
+    return j && typeof j.counts === 'object' ? { counts: j.counts, examples: j.examples ?? {} } : { counts: {} }
   } catch {
     return { counts: {} }
   }
@@ -69,10 +77,10 @@ export const register: Register = on => {
             [...headings, NONE],
           )
           if (label === undefined || label === NONE) return
-          const { store, hit } = bump(await load($), label)
+          const { store, hit } = bump(await load($), label, e.text)
           await $.fs.write(await storePath($), JSON.stringify(store, null, 2))
           if (hit) {
-            $.ui.log(notice(label))
+            $.ui.log(notice(label, store.examples?.[label]))
             $.ui.toast(notice(label), { timeoutMs: 10000 })
           }
         } catch {

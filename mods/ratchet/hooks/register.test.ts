@@ -46,5 +46,17 @@ test('a correction prompt is classified, counted in the store, and notices at 3'
     for (let k = 0; k < 500; k++) await Promise.resolve()
   }
   expect(JSON.parse(stored).counts['Git Workflow']).toBe(3)
-  expect(logs.some(l => l.includes('Git Workflow'))).toBe(true)
+  expect(JSON.parse(stored).examples['Git Workflow']).toEqual(Array(3).fill("no, don't commit that"))
+  expect(logs.some(l => l.includes('Git Workflow') && l.includes(`"no, don't commit that"`))).toBe(true)
+})
+
+test('excerpts are one line of at most 120 characters, the last 5 per heading, and older stores still load', async () => {
+  let s = { counts: { Old: 2 } } as Parameters<typeof bump>[0]
+  for (let i = 0; i < 6; i++) s = bump(s, 'Verification', `fix ${i}\n` + 'x'.repeat(200)).store
+  const kept = s.examples?.['Verification'] ?? []
+  expect(kept.length).toBe(5)
+  expect(kept[0]?.startsWith('fix 1 x')).toBe(true)
+  expect(kept.every(x => x.length === 120 && !x.includes('\n'))).toBe(true)
+  expect(list(s)).toContain('    "fix 5 x')
+  expect(list(s)).toContain('  2  Old')
 })
