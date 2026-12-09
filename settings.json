@@ -128,6 +128,39 @@
         ]
       }
     ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'P=$(command -v python || command -v python3) || exit 0; [ -f \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" ] || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" remind'",
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'P=$(command -v python || command -v python3) || exit 0; [ -f \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" ] || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" keep'",
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'P=$(command -v python || command -v python3) || exit 0; [ -f \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" ] || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" save'",
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "matcher": "startup|resume|clear|compact|fork",
@@ -135,6 +168,16 @@
           {
             "type": "command",
             "command": "bash -c 'exec bash \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/session-context.sh\"'"
+          }
+        ]
+      },
+      {
+        "matcher": "compact|clear|startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -c 'P=$(command -v python || command -v python3) || exit 0; [ -f \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" ] || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" start'",
+            "onFailure": "continue"
           }
         ]
       },

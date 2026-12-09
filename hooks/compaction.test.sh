@@ -134,6 +134,35 @@ age "$H" 40000; nw "$P" | grep -q "^auto${TAB}.*proj-cccccccc\.md\$" || fail "ne
 age "$H" 60000; nw "$P" | grep -q "^curated${TAB}.*2026-12-01-topic\.md\$" || fail "newest, curated: $(nw "$P")"
 [ -z "$(CLAUDE_CONFIG_DIR="$TMP/empty" nw "$P")" ] || fail "newest printed with no sessions"
 
+# Registration: each event runs compaction.py with its subcommand once, through the python wrapper
+S="$DIR/../settings.json"
+for pair in PostToolBatch:remind PreCompact:keep PostCompact:save SessionStart:start; do
+  e=${pair%%:*} sub=${pair#*:}
+  [ "$(jq -r --arg e "$e" '.hooks[$e][]?.hooks[].command' "$S" | grep -cF "/hooks/compaction.py\" $sub'")" = 1 ] || fail "settings: $e does not run compaction.py $sub exactly once"
+done
+[ "$(jq -r '.hooks.SessionStart[] | select(.hooks[0].command | test("compaction.py")) | .matcher' "$S")" = 'compact|clear|startup' ] || fail "settings: SessionStart matcher for compaction.py"
+# With the script missing (git rewriting the live config), every registered command exits 0 silently: exit 2 would block a compaction
+for e in PostToolBatch PreCompact PostCompact SessionStart; do
+  c=$(jq -r --arg e "$e" '[.hooks[$e][]?.hooks[].command | select(test("compaction.py"))][0]' "$S")
+  o=$( (export CLAUDE_CONFIG_DIR="$TMP/nohooks"; printf '{"session_id":"x1234567-0"}' | eval "$c") 2>&1 ); rc=$?
+  { [ "$rc" -eq 0 ] && [ -z "$o" ]; } || fail "$e with no script: exit $rc, output: $o"
+done
+# Hot path: the registered PostToolBatch command, 2 MB transcript below 170K, 5 runs; budget enforced off CI only
+mkdir -p "$CLAUDE_CONFIG_DIR/hooks"; cp "$DIR/compaction.py" "$CLAUDE_CONFIG_DIR/hooks/"
+cmd=$(jq -r '.hooks.PostToolBatch[0].hooks[0].command' "$S")
+SID=uuuuuuuu-0011; TX="$TMP/sanity.jsonl"; : > "$TX"; tx 180000   # proves the timed command really runs the script
+printf '%s' "$(batch)" | eval "$cmd" | grep -q '"PostToolBatch"' || fail "the registered remind command did not run the script"
+SID=tttttttt-0010; TX="$TMP/big.jsonl"
+"$PY" -c 'import json,sys; f=open(sys.argv[1],"w"); [f.write(json.dumps({"type":"user","message":{"content":"y"*2000}})+"\n") for _ in range(1000)]' "$TX"; tx 120000
+inp=$(batch); : > "$TMP/terr"
+TIMEFORMAT=%R
+secs=$(LC_ALL=C; { time (for i in 1 2 3 4 5; do printf '%s' "$inp" | eval "$cmd" >/dev/null 2>>"$TMP/terr" || echo "exit nonzero" >> "$TMP/terr"; done); } 2>&1 )
+[ -s "$TMP/terr" ] && fail "registered remind failed: $(cat "$TMP/terr")"
+case "$secs" in ''|*[!0-9.]*) fail "timing not measured: $secs" ;; esac
+ms=$(awk -v s="$secs" 'BEGIN { printf "%d", s * 1000 / 5 }')
+echo "compaction: remind ~${ms} ms per batch through the registered command"
+[ -n "${CI:-}" ] || [ "$ms" -lt 100 ] || fail "remind takes ${ms} ms per batch; budget 100 ms"
+
 rm -rf "$TMP"
 [ "$FAIL" -eq 0 ] && echo "compaction: all cases pass"
 exit "$FAIL"

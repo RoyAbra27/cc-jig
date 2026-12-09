@@ -34,7 +34,7 @@ Install the Claude Code config from https://github.com/RoyAbra27/cc-jig into ~/.
 
 | Part | What it does |
 |---|---|
-| Hooks | `guard.sh` blocks destructive commands, secret leaks and risky edits; `plan-redteam-gate.sh` makes plans survive an attack; `costly_loop.py` stops blind retry loops; `lint-on-save.sh` runs your project's linters |
+| Hooks | `guard.sh` blocks destructive commands, secret leaks and risky edits; `plan-redteam-gate.sh` makes plans survive an attack; `costly_loop.py` stops blind retry loops; `lint-on-save.sh` runs your project's linters; `compaction.py` keeps a handoff file that survives compaction |
 | Skills | `plan-redteam`, `consult`, `debugging-protocol`, `branch-audit`, `buy-vs-build`, `testing-workflow` and more; `hooks/skill-router.md` says when each fires |
 | Agents | `builder`, `explore-cheap`, research, critic and consult agents |
 | Commands | `/save-session`, `/resume-session`, `/reflect` |
