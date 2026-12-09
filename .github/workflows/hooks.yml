@@ -65,5 +65,6 @@ jobs:
           bash hooks/text.test.sh
           bash hooks/guard.test.sh
           bash hooks/costly_loop.test.sh
+          bash hooks/compaction.test.sh
           bash hooks/update.test.sh
           bash hooks/no-questions.test.sh
