@@ -95,6 +95,45 @@ CLAUDE_CONFIG_DIR="$TMP/cfg-bad" hk save "$(pc auto 'x')"   # sessions/auto is a
 CLAUDE_CONFIG_DIR="$TMP/cfg-bad" hk keep "$(pre)"   # not an error path: the generic keep-list, no handoff path
 printf '%s' "$OUT" | grep -q 'sessions/auto' && fail "keep named a handoff under a broken folder: $OUT"
 
+# SessionStart: compact injects this session's handoff (capped, with a note); clear and startup give one pointer line
+ss() { jq -nc --arg s "$SID" --arg c "${CWD:-$P}" --arg src "$1" '{session_id:$s,cwd:$c,hook_event_name:"SessionStart",source:$src}'; }
+age() { "$PY" -c 'import os,sys,time; t=time.time()-float(sys.argv[2]); os.utime(sys.argv[1],(t,t))' "$1" "$2"; }
+SID=cccccccc-0008; H="$AUTO/proj-cccccccc.md"
+hk start "$(ss compact)"; [ -z "$OUT" ] || fail "compact with no handoff printed: $OUT"
+printf 'auto handoff, unverified\n## Goal\nship the parser\n' > "$H"
+hk start "$(ss compact)"
+{ printf '%s' "$OUT" | grep -q 'ship the parser' && printf '%s' "$OUT" | grep -q 'proj-cccccccc.md'; } || fail "compact did not inject the handoff: $OUT"
+CWD="$TMP/plain dir"; hk start "$(ss compact)"; CWD=""
+printf '%s' "$OUT" | grep -q 'ship the parser' || fail "after a cwd move compact lost the handoff: $OUT"
+CLAUDE_CONFIG_DIR="$TMP/cfg-bad" hk start "$(ss compact)"; [ -z "$OUT" ] || fail "start printed under a broken folder: $OUT"
+hk start "$(ss resume)"; [ -z "$OUT" ] || fail "resume printed"
+"$PY" -c 'import sys; open(sys.argv[1],"w",encoding="utf-8").write("auto handoff, unverified\n" + "x" * 20000)' "$H"
+hk start "$(ss compact)"
+{ [ "${#OUT}" -lt 10000 ] && printf '%s' "$OUT" | grep -q 'proj-cccccccc.md for the rest'; } || fail "long handoff: ${#OUT} chars, or no note"
+"$PY" -c 'import sys; open(sys.argv[1],"w",encoding="utf-8").write("auto handoff, unverified\n\u05e0\u05e4\u05e1\u05dc\n")' "$H"
+hk start "$(ss compact)"
+printf '%s' "$OUT" | "$PY" -c 'import sys; sys.exit(0 if "\u05e0\u05e4\u05e1\u05dc" in sys.stdin.buffer.read().decode("utf-8") else 1)' || fail "non-ASCII handoff not injected as UTF-8"
+SID=dddddddd-0009
+for f in "$AUTO"/*; do age "$f" 7200; done
+age "$H" 3600; : > "$AUTO/proj-zzzzzzzz.summaries.md"   # the newest files: a summaries file
+: > "$AUTO/proj-extra-ffffffff.md"                       # and another repo whose name extends this one
+hk start "$(ss clear)"
+{ printf '%s' "$OUT" | grep -q 'proj-cccccccc.md' && printf '%s' "$OUT" | grep -q '/resume-session' \
+  && [ "$(printf '%s\n' "$OUT" | grep -c .)" = 1 ]; } || fail "clear: want one pointer line to proj-cccccccc.md: $OUT"
+printf '%s' "$OUT" | grep -q 'auto handoff, unverified' && fail "clear injected handoff content"
+CWD="$TMP/plain dir"; hk start "$(ss startup)"; CWD=""; [ -z "$OUT" ] || fail "pointed at another repo's handoff"
+for f in "$AUTO"/*; do age "$f" 90000; done
+hk start "$(ss startup)"; [ -z "$OUT" ] || fail "pointed at a handoff over 24 h old"
+
+# newest: the newer of the curated sessions and this repo's auto handoffs; never summaries or other repos
+TAB=$(printf '\t')
+nw() { "$PY" "$DIR/compaction.py" newest "$1"; }
+CUR="$CLAUDE_CONFIG_DIR/sessions/2026-12-01-topic.md"; echo x > "$CUR"; age "$CUR" 50000
+echo x > "$AUTO/other-eeeeeeee.md"; : > "$AUTO/proj-extra-ffffffff.md"   # both newer than everything else
+age "$H" 40000; nw "$P" | grep -q "^auto${TAB}.*proj-cccccccc\.md\$" || fail "newest, auto: $(nw "$P")"
+age "$H" 60000; nw "$P" | grep -q "^curated${TAB}.*2026-12-01-topic\.md\$" || fail "newest, curated: $(nw "$P")"
+[ -z "$(CLAUDE_CONFIG_DIR="$TMP/empty" nw "$P")" ] || fail "newest printed with no sessions"
+
 rm -rf "$TMP"
 [ "$FAIL" -eq 0 ] && echo "compaction: all cases pass"
 exit "$FAIL"

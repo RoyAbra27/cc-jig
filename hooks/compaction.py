@@ -202,10 +202,62 @@ def save(d):
                                        summary.rstrip("\n")))
 
 
+def auto_handoffs(repo):
+    """This repo's handoffs. A full match, so `proj-extra-*` never counts as `proj` and summaries never match."""
+    pat = re.compile(re.escape(repo) + r"-[\w-]{8}\.md")
+    try:
+        return [fwd(os.path.join(AUTO_DIR, n)) for n in os.listdir(AUTO_DIR) if pat.fullmatch(n)]
+    except OSError:
+        return []
+
+
+def start(d):
+    sid, src = d.get("session_id"), d.get("source")
+    if d.get("agent_id") or not sid:
+        return None
+    if src == "compact":
+        h = find_handoff(sid)
+        if not h:
+            return None
+        with open(h, encoding="utf-8", errors="replace") as f:
+            body = f.read()
+        if len(body) > INJECT_CAP:
+            body = body[:INJECT_CAP] + "\n[cut at %s of %s characters: Read %s for the rest]" % (
+                format(INJECT_CAP, ","), format(len(body), ","), h)
+        return ("## Auto handoff for this session (unverified; source of truth for the work in progress): %s\n\n%s\n"
+                % (h, body.rstrip("\n")))
+    if src in ("clear", "startup"):  # a fresh start stays fresh: a pointer, never the content
+        found = auto_handoffs(repo_name(d.get("cwd")))
+        h = max(found, key=os.path.getmtime) if found else None
+        if h and time.time() - os.path.getmtime(h) < RECENT:
+            return ("Auto handoff from an earlier session in this repo, under 24 hours old: %s. /resume-session "
+                    "reads it.\n" % h)
+    return None
+
+
+def newest(cwd):
+    """(kind, path) of the newest curated session (/save-session) or auto handoff for cwd's repo."""
+    sdir = os.path.join(CONFIG, "sessions")
+    try:
+        found = [("curated", fwd(os.path.join(sdir, n))) for n in os.listdir(sdir) if n.endswith(".md")]
+    except OSError:
+        found = []
+    found = [c for c in found if os.path.isfile(c[1])] + [("auto", p) for p in auto_handoffs(repo_name(cwd))]
+    return max(found, key=lambda c: os.path.getmtime(c[1])) if found else None
+
+
 def main():
     try:
         cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-        if cmd == "remind":
+        if cmd == "newest":
+            hit = newest(sys.argv[2]) if len(sys.argv) > 2 else None
+            if hit:
+                out("%s\t%s\n" % hit)
+        elif cmd == "start":
+            text = start(read_input())
+            if text:
+                out(text)
+        elif cmd == "remind":
             text = remind(read_input())
             if text:
                 out(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolBatch", "additionalContext": text}}))
