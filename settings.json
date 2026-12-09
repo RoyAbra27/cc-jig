@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'P=$(command -v python || command -v python3) || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/costly_loop.py\"'",
+            "command": "bash -c 'unset MSYS_NO_PATHCONV; P=$(command -v python || command -v python3) || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/costly_loop.py\"'",
             "onFailure": "continue"
           }
         ]
@@ -81,7 +81,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'P=$(command -v python || command -v python3) || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/costly_loop.py\"'",
+            "command": "bash -c 'unset MSYS_NO_PATHCONV; P=$(command -v python || command -v python3) || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/costly_loop.py\"'",
             "onFailure": "continue"
           }
         ]
@@ -122,7 +122,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'P=$(command -v python || command -v python3) || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/costly_loop.py\"'",
+            "command": "bash -c 'unset MSYS_NO_PATHCONV; P=$(command -v python || command -v python3) || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/costly_loop.py\"'",
             "onFailure": "continue"
           }
         ]
@@ -133,7 +133,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'P=$(command -v python || command -v python3) || exit 0; [ -f \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" ] || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" remind'",
+            "command": "bash -c 'unset MSYS_NO_PATHCONV; P=$(command -v python || command -v python3) || exit 0; [ -f \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" ] || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" remind'",
             "onFailure": "continue"
           }
         ]
@@ -144,7 +144,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'P=$(command -v python || command -v python3) || exit 0; [ -f \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" ] || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" keep'",
+            "command": "bash -c 'unset MSYS_NO_PATHCONV; P=$(command -v python || command -v python3) || exit 0; [ -f \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" ] || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" keep'",
             "onFailure": "continue"
           }
         ]
@@ -155,7 +155,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'P=$(command -v python || command -v python3) || exit 0; [ -f \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" ] || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" save'",
+            "command": "bash -c 'unset MSYS_NO_PATHCONV; P=$(command -v python || command -v python3) || exit 0; [ -f \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" ] || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" save'",
             "onFailure": "continue"
           }
         ]
@@ -176,7 +176,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash -c 'P=$(command -v python || command -v python3) || exit 0; [ -f \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" ] || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" start'",
+            "command": "bash -c 'unset MSYS_NO_PATHCONV; P=$(command -v python || command -v python3) || exit 0; [ -f \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" ] || exit 0; exec \"$P\" \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/compaction.py\" start'",
             "onFailure": "continue"
           }
         ]

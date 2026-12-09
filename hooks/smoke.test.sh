@@ -66,6 +66,13 @@ while IFS= read -r cmd; do
   printf '{}' | CLAUDE_CONFIG_DIR="$DIR/.." sh -c "$cmd" >/dev/null 2>&1
   rc=$?
   if [ "$rc" -eq 126 ] || [ "$rc" -eq 127 ]; then echo "FAIL settings command cannot start (exit $rc): $cmd"; FAIL=1; fi
+  # `MSYS_NO_PATHCONV=1 claude -p "/cmd"` passes the variable to hooks: Python then gets an unconverted /c/... path and
+  # exits 2, which blocks the tool call or the compaction. The wrapper unsets it.
+  case "$cmd" in *.py*)
+    printf '{}' | MSYS_NO_PATHCONV=1 CLAUDE_CONFIG_DIR="$DIR/.." sh -c "$cmd" >/dev/null 2>&1
+    rc=$?
+    [ "$rc" -ne 2 ] || { echo "FAIL python hook exits 2 under MSYS_NO_PATHCONV=1 (unset it in the wrapper): $cmd"; FAIL=1; } ;;
+  esac
 done < <(jq -r '(.hooks[][].hooks[].command), .statusLine.command' "$S")
 # Hook commands follow CLAUDE_CONFIG_DIR; only ccline keeps $HOME/.claude (its npm postinstall writes there)
 grep -n '\$HOME/\.claude/' "$S" | grep -v 'ccline/ccline' | sed 's/^/FAIL settings.json hard-codes $HOME\/.claude: /' | grep . && FAIL=1
