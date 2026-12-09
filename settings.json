@@ -247,8 +247,7 @@
     "proof@local-mods": true,
     "ready@local-mods": true,
     "shot@local-mods": true,
-    "ratchet@local-mods": true,
-    "compaction-insurance@local-mods": true
+    "ratchet@local-mods": true
   },
   "skillOverrides": {
     "archify": "user-invocable-only",

@@ -6,7 +6,7 @@
 #          [--style-checks keep|drop] [--skip none|mcp,statusline,lint,costly-loop] [--editor <cmd>|none]
 #          [--dry-run] [--choices-only]
 #        --skills        choose the third-party skills up front (default: asked interactively)
-#        --mods          which mods to enable: proof, ready, shot, ratchet, compaction-insurance (default: all)
+#        --mods          which mods to enable: proof, ready, shot, ratchet (default: all)
 #        --style-checks  keep or drop the owner's style checks: guard.sh blocks em-dashes and Co-Authored-By,
 #                        and settings.json hides the commit attribution trailer (default: keep)
 #        --skip          components to leave out: mcp (the mobile MCP server), statusline (ccline),
@@ -45,7 +45,7 @@ run() { if [ "$DRY" = 1 ]; then echo "would run: $*"; else "$@"; fi; }
 
 # Adopter choices (U-1): flag > recorded in local/choices > terminal prompt > the owner's setup
 S="$REPO/settings.json" CHOICES="$REPO/local/choices"
-MOD_NAMES="proof ready shot ratchet compaction-insurance" COMPONENTS="mcp statusline lint costly-loop"
+MOD_NAMES="proof ready shot ratchet" COMPONENTS="mcp statusline lint costly-loop"
 MODS="" STYLE_CHECKS="" SKIP="" EDITOR_CMD=""
 RECORDED=0
 if [ -f "$CHOICES" ]; then . "$CHOICES"; RECORDED=1; fi

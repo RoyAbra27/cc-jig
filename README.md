@@ -38,7 +38,7 @@ Install the Claude Code config from https://github.com/RoyAbra27/cc-jig into ~/.
 | Skills | `plan-redteam`, `consult`, `debugging-protocol`, `branch-audit`, `buy-vs-build`, `testing-workflow` and more; `hooks/skill-router.md` says when each fires |
 | Agents | `builder`, `explore-cheap`, research, critic and consult agents |
 | Commands | `/save-session`, `/resume-session`, `/reflect` |
-| Mods | `/ready`, `/shot`, `/ratchet`, `proof`, `compaction-insurance` |
+| Mods | `/ready`, `/shot`, `/ratchet`, `proof` |
 | Status line | ccline, silent if not installed |
 
 ## Make it yours
