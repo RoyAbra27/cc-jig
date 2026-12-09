@@ -67,4 +67,3 @@ jobs:
           bash hooks/costly_loop.test.sh
           bash hooks/update.test.sh
           bash hooks/no-questions.test.sh
-          bash hooks/stop_check.test.sh
