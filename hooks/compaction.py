@@ -15,7 +15,7 @@ moves (find_handoff). Silent for subagents (agent_id) and without session_id. Fa
 and prints nothing, since exit 2 blocks a compaction or stops the agent loop. Never rewrites a tool call.
 Cases live in compaction.test.sh.
 """
-import json, os, re, sys
+import json, os, re, sys, time
 
 # Tuned to the owner's local autoCompactWindow 250000 (compaction near 217K; that setting is not in this repo).
 # With a larger window, reminders repeat every 40K up to the compaction; with a window under ~200K they never fire.
@@ -161,6 +161,47 @@ def remind(d):
             "then continue the task." % (n // 1000, path, FIRST_LINE, "; ".join("## " + h for h in HEADINGS)))
 
 
+def keep_list(d):
+    sid = d.get("session_id")
+    if d.get("agent_id") or not sid:
+        return None
+    text = ("Keep the following in the summary, verbatim where possible:\n"
+            "- these sections, under these headings: %s\n"
+            "- every approach that was ruled out, with its reason\n"
+            "- exact identifiers: paths, names, ids, commands\n"
+            "- every file edited\n"
+            "- the step in flight and its next action\n"
+            "- every constraint the user set\n" % "; ".join("## " + h for h in HEADINGS))
+    h = find_handoff(sid)
+    if h:
+        text += ("The handoff file %s is the source of truth for the work in progress: name its path in the "
+                 "summary.\n" % h)
+    return text
+
+
+def save(d):
+    sid = d.get("session_id")
+    if d.get("agent_id") or not sid:
+        return
+    h = find_handoff(sid)
+    target = h[:-3] + ".summaries.md" if h else summaries_path(d.get("cwd"), sid)
+    os.makedirs(AUTO_DIR, exist_ok=True)
+    summary = d.get("compact_summary")
+    if not summary or not isinstance(summary, str):
+        import subprocess
+        cwd = d.get("cwd") or "."
+        try:
+            r = subprocess.run(["git", "-c", "core.quotePath=false", "-C", cwd, "status", "--short"],
+                               capture_output=True, timeout=10)
+            status = r.stdout.decode("utf-8", "replace") if r.returncode == 0 else "(git status failed)"
+        except (OSError, subprocess.SubprocessError):
+            status = "(git status failed)"
+        summary = "(compact_summary was empty or missing; git status --short of %s:)\n%s" % (fwd(cwd), status)
+    with open(target, "a", encoding="utf-8") as f:
+        f.write("## %s %s\n\n%s\n\n" % (time.strftime("%Y-%m-%d %H:%M"), d.get("trigger") or "unknown",
+                                       summary.rstrip("\n")))
+
+
 def main():
     try:
         cmd = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -168,6 +209,12 @@ def main():
             text = remind(read_input())
             if text:
                 out(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolBatch", "additionalContext": text}}))
+        elif cmd == "keep":
+            text = keep_list(read_input())
+            if text:
+                out(text)
+        elif cmd == "save":
+            save(read_input())
     except Exception:
         pass
     return 0

@@ -58,6 +58,43 @@ mkdir -p "$TMP/plain dir"
 [ "$(nm "$TMP/wt-feature")" = proj ] || fail "worktree name: $(nm "$TMP/wt-feature")"
 [ "$(nm "$TMP/plain dir")" = plain_dir ] || fail "name outside git: $(nm "$TMP/plain dir")"
 
+# PreCompact keep-list: under 10,000 characters, every heading, names the handoff only when it exists; silent for subagents
+pre() { jq -nc --arg s "$SID" --arg c "${CWD:-$P}" --arg a "${AGENT:-}" '{session_id:$s,cwd:$c,hook_event_name:"PreCompact",trigger:"auto",custom_instructions:null} + (if $a != "" then {agent_id:$a} else {} end)'; }
+SID=kkkkkkkk-0005
+hk keep "$(pre)"
+{ [ -n "$OUT" ] && [ "${#OUT}" -lt 10000 ]; } || fail "keep-list empty or ${#OUT} chars"
+for h in 'Goal' 'Done' 'Ruled out' 'Identifiers found' 'In progress' 'Remaining' 'Constraints the user set'; do
+  printf '%s' "$OUT" | grep -qF "$h" || fail "keep-list lacks '$h'"
+done
+printf '%s' "$OUT" | grep -q 'proj-kkkkkkkk.md' && fail "keep-list names a handoff that does not exist"
+mkdir -p "$AUTO"; printf 'auto handoff, unverified\n' > "$AUTO/proj-kkkkkkkk.md"
+hk keep "$(pre)"
+{ printf '%s' "$OUT" | grep -q 'proj-kkkkkkkk.md' && printf '%s' "$OUT" | grep -q 'source of truth'; } || fail "keep-list does not point at the handoff"
+CWD="$TMP/plain dir"; hk keep "$(pre)"; CWD=""
+printf '%s' "$OUT" | grep -q 'proj-kkkkkkkk.md' || fail "after a cwd move the keep-list lost the handoff"
+AGENT=sub1; hk keep "$(pre)"; AGENT=""; [ -z "$OUT" ] || fail "keep-list for a subagent"
+
+# PostCompact save: appends time, trigger and summary; an empty or missing summary leaves a marker and git status
+pc() { jq -nc --arg s "$SID" --arg c "$P" --arg t "$1" --arg a "${AGENT:-}" '{session_id:$s,cwd:$c,hook_event_name:"PostCompact",trigger:$t} + (if ($ARGS.positional | length) > 0 then {compact_summary:$ARGS.positional[0]} else {} end) + (if $a != "" then {agent_id:$a} else {} end)' --args "${@:2}"; }
+SID=ssssssss-0006; SUM="$AUTO/proj-ssssssss.summaries.md"
+hk save "$(pc auto 'Ruled out: retry with --force, it breaks the lock')"
+{ grep -qF 'Ruled out: retry with --force' "$SUM" && grep -q '^## .*auto' "$SUM"; } || fail "summary not saved with its trigger"
+hk save "$(pc manual 'second summary')"; [ "$(grep -c '^## ' "$SUM")" = 2 ] || fail "second save did not append"
+: > "$P/untracked-file.txt"
+hk save "$(pc auto '')"; grep -q 'untracked-file.txt' "$SUM" || fail "empty summary left no git status"
+hk save "$(pc auto)"; [ "$(grep -c 'compact_summary was empty or missing' "$SUM")" = 2 ] || fail "missing summary left no marker"
+# Raw UTF-8 on stdin (Claude Code sends it unescaped) is saved byte-exact
+"$PY" -c 'import json,sys; sys.stdout.buffer.write(json.dumps({"session_id":sys.argv[1],"cwd":sys.argv[2],"trigger":"auto","compact_summary":"\u05e0\u05e4\u05e1\u05dc: --force"}, ensure_ascii=False).encode("utf-8"))' "$SID" "$P" > "$TMP/he.json"
+hk save "$(cat "$TMP/he.json")"
+"$PY" -c 'import sys; sys.exit(0 if "\u05e0\u05e4\u05e1\u05dc: --force" in open(sys.argv[1], encoding="utf-8").read() else 1)' "$SUM" || fail "non-ASCII summary not saved as UTF-8"
+AGENT=sub1; SID=aaaaaaaa-0007; hk save "$(pc auto 'x')"; AGENT=""
+[ ! -e "$AUTO/proj-aaaaaaaa.summaries.md" ] || fail "saved a subagent's summary"
+mkdir -p "$TMP/cfg-bad/sessions"; : > "$TMP/cfg-bad/sessions/auto"
+CLAUDE_CONFIG_DIR="$TMP/cfg-bad" hk save "$(pc auto 'x')"   # sessions/auto is a file: exit 0, nothing printed
+[ -z "$OUT" ] || fail "save printed on an error: $OUT"
+CLAUDE_CONFIG_DIR="$TMP/cfg-bad" hk keep "$(pre)"   # not an error path: the generic keep-list, no handoff path
+printf '%s' "$OUT" | grep -q 'sessions/auto' && fail "keep named a handoff under a broken folder: $OUT"
+
 rm -rf "$TMP"
 [ "$FAIL" -eq 0 ] && echo "compaction: all cases pass"
 exit "$FAIL"
