@@ -176,9 +176,17 @@ def slow_list(cwd, now, bg_ms):
             if not name.endswith(".json"):
                 continue
             p = os.path.join(base, name)
-            m = load_json(p, {})
+            try:
+                m = json.load(open(p, encoding="utf-8"))
+            except OSError:  # on Windows a file a writer is replacing can't be opened for a moment: not stale
+                continue
+            except ValueError:
+                m = {}
             if not m or max(v.get("seen", 0) for v in m.values()) < now - 30 * 86400:
-                os.remove(p)
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
     mem = load_json(path, {})
     rows = slow_steps(mem, bg_ms, now)[:8]
     if not rows:

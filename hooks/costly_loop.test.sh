@@ -189,6 +189,18 @@ for round in 1 2 3 4 5; do
     echo "FAIL round $round: concurrent writes (json files $n, torn: $bad, stray: $stray)"; FAIL=1; break
   fi
 done
+# On Windows a file a writer is replacing can't be opened for a moment: the prune keeps what it could not read
+CL_NOW=$T "$PY" -c '
+import builtins, os, sys
+sys.path.insert(0, sys.argv[1]); import costly_loop as c
+for err in (PermissionError, FileNotFoundError):
+    def busy(p, *a, **k):
+        if str(p).endswith(".json"): raise err(13, "mid-replace")
+        return builtins.open(p, *a, **k)
+    c.open = busy
+    c.slow_list(sys.argv[2], float(os.environ["CL_NOW"]), 1)
+' "$DIR" "$R3" 2>/dev/null
+[ "$(ls "$CL_DURATIONS" | grep -c '\.json$')" -ge 2 ] || { echo "FAIL: the prune deleted a durations file it could not open"; FAIL=1; }
 
 # A duration from an A/B harness fixture cwd (ab-fixture-*) is never learned
 RA="$TMP/ab-fixture-1"; mkdir -p "$RA/.git"
