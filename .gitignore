@@ -12,6 +12,7 @@
 !/workflows/
 !/bootstrap.sh
 !/update.sh
+!/install.sh
 !/mods/
 !/.claude-plugin/
 !/personal.example.md

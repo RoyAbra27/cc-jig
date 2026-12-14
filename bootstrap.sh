@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# New-machine setup for this Claude Code config on macOS (Homebrew), Linux (apt-get or dnf) and Windows (winget, from Git Bash).
-#   install Claude Code, then: git clone <this repo> ~/.claude && claude   (log in once, then quit)
-# Safe to rerun: installed items are skipped. Updating an existing install is update.sh.
+# Sets up this Claude Code config on macOS (Homebrew), Linux (apt-get or dnf) and Windows (winget, from Git Bash):
+# CLI tools, your choices, your previous settings.json (install.sh moves it to local/), the MCP server,
+# plugins and third-party skills. install.sh runs it; rerun it any time, installed items are skipped.
+# Updating is update.sh.
 # Usage: bash ~/.claude/bootstrap.sh [--skills all|none|1,2,5] [--mods all|none|proof,shot]
 #          [--style-checks keep|drop] [--skip none|mcp,statusline,lint,costly-loop] [--editor <cmd>|none]
 #          [--dry-run] [--choices-only]
@@ -54,10 +55,22 @@ if [ -f "$CHOICES" ]; then . "$CHOICES"; RECORDED=1; fi
 [ -n "$F_SKIP" ] && SKIP="$F_SKIP"
 [ -n "$F_EDITOR" ] && EDITOR_CMD="$F_EDITOR"
 FLAGGED="$F_MODS$F_STYLE$F_SKIP$F_EDITOR"
+# settings.json merges key by key in updates and git pulls (scripts/settings-merge.js, .gitattributes).
+# Before the --choices-only exits: an update from a release older than the driver runs this script that way.
+if git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1; then
+  run git -C "$REPO" config merge.cc-jig-settings.driver 'node scripts/settings-merge.js %O %B %A %A'
+  run git -C "$REPO" config merge.cc-jig-settings.name 'cc-jig settings.json, key by key'
+fi
 # --choices-only with nothing recorded or flagged: the tracked settings.json already is the default
 if [ "$ONLY" = 1 ] && [ "$RECORDED" = 0 ] && [ -z "$FLAGGED" ]; then exit 0; fi
 # sed, not jq: a fresh machine gets jq only further down
-EDITOR_DEF=$(sed -nE 's/^[[:space:]]*"EDITOR": "([^"]*)".*/\1/p' "$S" | head -1); EDITOR_DEF="${EDITOR_DEF:-none}"
+PREV="$REPO/local/previous-settings.json"
+# the editor you had before installing, else the tracked default
+for f in "$PREV" "$S"; do
+  [ -f "$f" ] && EDITOR_DEF=$(sed -nE 's/^[[:space:]]*"EDITOR": "([^"]*)".*/\1/p' "$f" | head -1)
+  [ -n "${EDITOR_DEF:-}" ] && break
+done
+EDITOR_DEF="${EDITOR_DEF:-none}"
 if [ -t 0 ] && [ "$ONLY" = 0 ]; then
   ask() { local v; read -rp "$2 [$3]: " v; printf -v "$1" '%s' "${v:-$3}"; }
   [ -n "$MODS" ] || ask MODS "Enable which mods ($MOD_NAMES)? all / none / a comma list" all
@@ -98,16 +111,15 @@ NEW_SETTINGS=$(jq --arg mods "$MODS" --arg style "$STYLE_CHECKS" --arg skip ",$S
 if [ "$(jq -S . "$S")" = "$(printf '%s' "$NEW_SETTINGS" | jq -S .)" ]; then echo "ok        settings.json matches your choices"
 elif [ "$DRY" = 1 ]; then echo "would update: settings.json from your choices"
 else
+  # uncommitted on purpose: update.sh merges settings.json key by key, and a commit could carry env secrets to a fork
   printf '%s\n' "$NEW_SETTINGS" > "$S" && echo "updated   settings.json from your choices"
-  # A local commit is what update.sh rebases (README "Make it yours"). Never commit in a clone of the upstream repo itself.
-  case "$(git -C "$REPO" remote get-url origin 2>/dev/null)" in
-    *RoyAbra27/cc-jig*|*RoyAbra27/claude-config*) echo "Commit it so updates keep it: git -C \"$REPO\" commit -m 'chore: my bootstrap choices' settings.json" ;;
-    *) if git -C "$REPO" commit -q -m "chore: my bootstrap choices" -- settings.json >/dev/null 2>&1; then echo "committed settings.json (your choices) in your clone"
-       else echo "Commit it so updates keep it: git -C \"$REPO\" commit -m 'chore: my bootstrap choices' settings.json"; fi ;;
-  esac
 fi
 }
 if [ "$ONLY" = 1 ]; then apply_choices; exit $?; fi
+
+step "Claude Code"
+if bash "$REPO/install.sh" --check-claude; then echo "ok        claude"
+elif [ "$DRY" = 0 ]; then exit 1; fi
 
 # Origin is the public repo; a fork needs `upstream` so update.sh pulls from the original
 if git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 && ! git -C "$REPO" remote get-url upstream >/dev/null 2>&1; then
@@ -119,30 +131,42 @@ if git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 && ! git -C "$REPO" remote
 fi
 
 SUDO=""
-[ "$(id -u)" != 0 ] && command -v sudo >/dev/null && SUDO="sudo"
+# no terminal (an agent, CI): sudo -n fails at once instead of waiting for a password
+[ "$(id -u)" != 0 ] && command -v sudo >/dev/null && { [ -t 0 ] && SUDO="sudo" || SUDO="sudo -n"; }
 
 # Essentials only: git, jq, uv, node (npx, npm) and python 3 for hooks/costly_loop.py
 step "essential packages (git jq uv node)"
 install_pkgs() {
   case "$OS" in
     windows)
-      for id in Git.Git jqlang.jq astral-sh.uv OpenJS.NodeJS.LTS; do
-        if winget list --id "$id" -e --accept-source-agreements >/dev/null 2>&1; then echo "ok        $id"
+      # a tool already on PATH counts, whoever installed it (scoop, nvm, an installer)
+      for pair in git:Git.Git jq:jqlang.jq uv:astral-sh.uv node:OpenJS.NodeJS.LTS; do
+        bin=${pair%%:*} id=${pair#*:}
+        if command -v "$bin" >/dev/null || winget list --id "$id" -e --accept-source-agreements >/dev/null 2>&1; then echo "ok        $bin"
         else run winget install --id "$id" -e --silent --accept-package-agreements --accept-source-agreements || missing+=("winget $id"); fi
+      done
+      # winget puts new tools on PATH for new terminals only; add their folders for this run
+      for d in "${LOCALAPPDATA:-}/Microsoft/WinGet/Links" "${PROGRAMFILES:-}/nodejs" "$HOME/.local/bin"; do
+        d=$(cygpath -u "$d" 2>/dev/null) && [ -d "$d" ] && PATH="$PATH:$d"
       done ;;
     mac)
-      command -v brew >/dev/null || { echo "Install Homebrew first (https://brew.sh), then rerun this script."; [ "$DRY" = 1 ] || exit 1; }
       for f in git jq uv node; do
-        if brew list --formula "$f" >/dev/null 2>&1; then echo "ok        $f"
+        if command -v "$f" >/dev/null; then echo "ok        $f"
+        elif ! command -v brew >/dev/null; then
+          echo "$f is missing and Homebrew is not installed. Install Homebrew (https://brew.sh), then rerun: bash \"$REPO/bootstrap.sh\""
+          [ "$DRY" = 1 ] || exit 1
         else run brew install "$f" || missing+=("brew $f"); fi
       done ;;
     linux)
-      if command -v apt-get >/dev/null; then
-        { run $SUDO apt-get update && run $SUDO apt-get install -y git jq nodejs npm python3 curl; } || missing+=("apt-get packages")
+      need=()
+      for pair in git:git jq:jq node:nodejs npm:npm python3:python3 curl:curl; do command -v "${pair%%:*}" >/dev/null || need+=("${pair#*:}"); done
+      if [ ${#need[@]} -eq 0 ]; then echo "ok        git jq node npm python3 curl"
+      elif command -v apt-get >/dev/null; then
+        { run $SUDO apt-get update && run $SUDO apt-get install -y "${need[@]}"; } || missing+=("apt-get ${need[*]}")
       elif command -v dnf >/dev/null; then
-        run $SUDO dnf install -y git jq nodejs npm python3 curl || missing+=("dnf packages")
+        run $SUDO dnf install -y "${need[@]}" || missing+=("dnf ${need[*]}")
       else
-        echo "No apt-get or dnf found: install git, jq, node, npm, python3 and curl yourself."
+        echo "No apt-get or dnf found: install ${need[*]} yourself."; missing+=("${need[@]}")
       fi
       # uv is not in the distro repos
       if ! command -v uv >/dev/null; then
@@ -154,9 +178,9 @@ install_pkgs() {
 install_pkgs
 
 if [ "$DRY" = 0 ]; then
-  for bin in uv npx claude jq; do
+  for bin in uv npx jq; do
     if ! command -v "$bin" >/dev/null; then
-      echo "$bin is not on PATH yet (fresh installs often need a new terminal). Open a new terminal and rerun this script."
+      echo "$bin is not on PATH yet. Open a new terminal (it sees newly installed tools) and rerun: bash \"$REPO/bootstrap.sh\""
       exit 1
     fi
   done
@@ -164,6 +188,17 @@ if [ "$DRY" = 0 ]; then
   if ! python --version >/dev/null 2>&1 && ! python3 --version >/dev/null 2>&1; then
     echo "Python 3 not found: hooks/costly_loop.py stays off until it is installed."
     missing+=("python 3")
+  fi
+fi
+
+if [ -f "$PREV" ]; then
+  step "your previous settings.json"
+  if [ "$DRY" = 1 ]; then echo "would merge local/previous-settings.json into settings.json (where both set a value, yours is kept)"
+  elif node "$REPO/scripts/settings-merge.js" - "$PREV" "$S" "$S.merged"; then
+    mv "$S.merged" "$S" && mv "$PREV" "$REPO/local/previous-settings.merged.json" && echo "merged    your previous settings.json (copy: local/previous-settings.merged.json)"
+  else
+    rm -f "$S.merged"; mv "$PREV" "$REPO/local/previous-settings.invalid.json"
+    missing+=("your previous settings.json is not valid JSON, so it was not merged: copy what you need from local/previous-settings.invalid.json")
   fi
 fi
 
@@ -203,13 +238,17 @@ else run npm i -g @cometix/ccline@2.0.1 || missing+=("ccline"); fi
 step "third-party skills (upstream, see README Credits)"
 bash "$REPO/scripts/install-skills.sh" ${SKILLS:+--select "$SKILLS"} $([ "$DRY" = 1 ] && echo --dry-run) || missing+=("third-party skills: rerun scripts/install-skills.sh")
 
+step "plugins (enabledPlugins in settings.json)"
+if [ "$DRY" = 1 ]; then echo "would run: bash scripts/sync-plugins.sh --update"
+else bash "$REPO/scripts/sync-plugins.sh" --update || missing+=("plugins: rerun bash scripts/sync-plugins.sh"); fi
+
 step "self-check"
 run uv run --script "$REPO/scripts/docread.py" --selftest || missing+=("docread selftest")
 
 printf '\n== done\n'
 if [ "$DRY" = 1 ]; then echo "Dry run: nothing was changed."
 elif [ ${#missing[@]} -eq 0 ]; then
-  echo "All steps succeeded. Start claude: plugins from settings.json download in the background; run /reload-plugins when prompted."
+  echo "All steps succeeded. Start claude (log in if asked); restart any session that was already open."
 else
   echo "Needs attention:"; printf '  - %s\n' "${missing[@]}"; exit 1
 fi

@@ -6,28 +6,31 @@ A repeated correction moves from chat to a `CLAUDE.md` rule to a hook that block
 
 ## Install
 
-Needs Claude Code 2.1.341+. Already use Claude Code? Back up first: `mv ~/.claude ~/.claude.bak`.
+Needs git and Claude Code 2.1.341+ ([install it](https://code.claude.com/docs/en/setup) first). On Windows, run this in Git Bash. The third-party skills need Node 22.20+ (Linux distro packages are older); with an older Node they are skipped with a note, and `bash ~/.claude/scripts/install-skills.sh` adds them after you upgrade.
 
 ```bash
-mkdir -p ~/.claude && git -C ~/.claude init -b main && { git -C ~/.claude remote add origin https://github.com/RoyAbra27/cc-jig 2>/dev/null || git -C ~/.claude remote set-url origin https://github.com/RoyAbra27/cc-jig; } && git -C ~/.claude pull origin main && git -C ~/.claude branch -u origin/main
-claude   # log in once, then quit
-bash ~/.claude/bootstrap.sh   # add --dry-run to see the plan first
+curl -fsSL https://raw.githubusercontent.com/RoyAbra27/cc-jig/main/install.sh | bash
+claude   # log in if asked
 ```
 
-Bootstrap installs the CLI tools, then asks which skills, mods and components you want and your editor. Enter keeps the defaults. It starts in auto mode; set `defaultMode` in `settings.json` before the first start if you want permission prompts.
+The installer puts cc-jig in `~/.claude` and runs `bootstrap.sh`, which installs the CLI tools and plugins, then asks which skills, mods and components you want and your editor. Enter keeps the defaults. It starts in auto mode; set `defaultMode` in `settings.json` if you want permission prompts.
+
+Already use Claude Code? Your login, history, projects and plugins stay. Only the files cc-jig also ships move to `~/.claude.bak-<time>`; your `settings.json` is merged in (where both set a value, yours is kept) and your `CLAUDE.md` becomes `personal.md`. Restart sessions that were open.
+
+- See what would move first: `curl -fsSL https://raw.githubusercontent.com/RoyAbra27/cc-jig/main/install.sh | bash -s -- --dry-run`
+- Bootstrap flags go the same way: `... | bash -s -- --skills none --mods proof,ready` (see the header of `bootstrap.sh`)
+- Read the script before it runs: `curl -fsSLO https://raw.githubusercontent.com/RoyAbra27/cc-jig/main/install.sh`, then `bash install.sh`
 
 ### Or let your agent take care of it
 
 Paste this into Claude Code:
 
 ```text
-Install the Claude Code config from https://github.com/RoyAbra27/cc-jig into ~/.claude.
-1. Copy ~/.claude to ~/.claude.bak-<date> (copy, don't move: this session runs from it).
-2. Follow the README's Install section. If git refuses to overwrite existing files, move only
-   those files into the backup and retry.
-3. Before running bootstrap.sh, ask me its questions (skills, mods, style checks, components
-   to skip, editor; see the usage header in bootstrap.sh) and pass my answers as flags.
-4. Tell me what was installed, what failed, and to restart Claude Code.
+Install cc-jig (https://github.com/RoyAbra27/cc-jig) into ~/.claude.
+1. Ask me bootstrap.sh's questions first (skills, mods, style checks, components to skip, editor;
+   see the usage header of https://raw.githubusercontent.com/RoyAbra27/cc-jig/main/bootstrap.sh).
+2. Run: curl -fsSL https://raw.githubusercontent.com/RoyAbra27/cc-jig/main/install.sh | bash -s -- <my answers as flags>
+3. Tell me what it moved aside, what it installed, what failed, and to restart Claude Code.
 ```
 
 ## What you get
@@ -44,7 +47,7 @@ Install the Claude Code config from https://github.com/RoyAbra27/cc-jig into ~/.
 
 ## Make it yours
 
-- Update: `bash ~/.claude/update.sh`. Commit your own edits in the clone; updates rebase them.
+- Update: `bash ~/.claude/update.sh`. Your commits are rebased and your uncommitted edits carried over; `settings.json` is merged key by key, and where you and cc-jig changed the same value, yours is kept. Files cc-jig does not ship (`personal.md`, memories, sessions, your own skills, hooks and agents) are not touched. It then updates plugins and third-party skills (one you edited is kept as it is), runs the hook tests and lists what changed; restart Claude Code after it. If your edits conflict with the update, or it would add a file you already have, it stops and changes nothing.
 - Your bootstrap answers live in `local/choices` and are replayed on every update; rerun `bootstrap.sh` with a flag to change one.
 - Style checks (on by default): the guard blocks em-dashes, `Co-Authored-By` trailers, commit subjects that are not conventional commits, and edits that grow `CLAUDE.md` past its byte ceiling (`CLAUDE_MD_MAX` in `hooks/guard.sh`). Turn them off with `bootstrap.sh --style-checks drop`.
 - Machine-specific rules go in the untracked `personal.md` (see `personal.example.md`).
@@ -53,7 +56,7 @@ Install the Claude Code config from https://github.com/RoyAbra27/cc-jig into ~/.
 
 ## Uninstall
 
-Delete `~/.claude` and restore your backup. Outside it, bootstrap added the npm packages `agent-browser` and `@cometix/ccline`, the uv tool `markitdown`, the `mobile` MCP server (`claude mcp remove --scope user mobile`) and `~/.claude-mods-data`.
+`bash ~/.claude/install.sh --uninstall` moves cc-jig, with your edits to it and `personal.md`, to `~/.claude.uninstalled-<time>` and puts back what the installer moved aside; it says where your `settings.json` and `personal.md` went. Login, history, projects, memories and your own files stay, and so does a Claude Code install in `~/.claude/local`. It then lists what bootstrap added that it leaves: the npm packages `agent-browser` and `@cometix/ccline`, the ccline program in `~/.claude/ccline` (your status line may run it), the uv tool `markitdown`, the `mobile` MCP server, plugins and `~/.claude-mods-data`.
 
 ## Contributing
 
