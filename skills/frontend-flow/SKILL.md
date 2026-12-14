@@ -1,6 +1,6 @@
 ---
 name: frontend-flow
-description: Runs UI work as a chain over the installed design tools instead of picking one - Impeccable for context, critique and finish checks, unslop for the visual pass (polish on refine, full passes on reinvent or a new page), android-skills plus device screenshots for Android. Use whenever the user wants to redesign, restyle, polish, critique or improve an existing landing page, website or web dashboard, design or review UX/UI for an Android app or screen, or build a new marketing page or web app screen, even if they name only one tool or just say "make this look better". Not for backend work, charts (dataviz) or architecture diagrams (archify).
+description: Runs UI work as a chain over the installed design tools instead of picking one - Impeccable for context, critique and finish checks, unslop for the visual pass (polish on refine, full passes on reinvent or a new page), device screenshots for Android. Use whenever the user wants to redesign, restyle, polish, critique or improve an existing landing page, website or web dashboard, design or review UX/UI for an Android app or screen, or build a new marketing page or web app screen, even if they name only one tool or just say "make this look better". Not for backend work, charts (dataviz) or architecture diagrams (archify).
 ---
 
 # Frontend flow
