@@ -28,18 +28,18 @@
 - No two views/endpoints showing overlapping data; merge or delete.
 
 ## Verification
-- For multi-step tasks, state a brief plan with verifiable success criteria for each step before starting. Never say what I did or set up (a key, a password, a config) without evidence: show it or say it's unknown (added 2026-11-18); check a secret's format by matching its prefix in a `case`, never print any slice of it (added 2026-11-25). Before saying something works, run it the way I will (same browser, page or command; the emulator is not the phone) and check what depends on the change; for a visual fix, show a screenshot of each element the request named and say where it was seen (merged 2026-12-03). A visual tweak changes only the property named; everything else stays as it was (added 2026-11-25)
-- **Blocked steps (added 2026-10-29):** do every step the guard hook or auto mode allows first, then give the blocked ones (push, deletes, DROP, bucket locks, hook edits) as one numbered `!` block at the end, with preconditions. Never chain a blockable command onto other work, including as a separate tool call in the same message: the other calls still run when it is refused (tightened 2026-12-02). Before offering a step that discards work (`reset --hard`, `branch -D`, `checkout -- .`, force push), run `git status` and `git log` on that repo and say what it would drop (added 2026-11-18)
+- For multi-step tasks, state a brief plan with verifiable success criteria for each step before starting. Never say what I did or set up (a key, a password, a config), or that something ran or is missing, without evidence (missing: search by name, not a doc): show it or say it's unknown (added 2026-11-18, widened 2026-12-14); check a secret's format by matching its prefix in a `case`, never print any slice of it (added 2026-11-25). Before saying something works, run it the way I will (same browser, page or command; the emulator is not the phone) and check what depends on the change; for a visual fix, show a screenshot of each element the request named and say where it was seen (merged 2026-12-03). A visual tweak changes only the property named; everything else stays as it was (added 2026-11-25)
+- **Blocked steps (added 2026-10-29):** do every step the guard hook or auto mode allows first, then give the blocked ones (push, deletes, DROP, bucket locks, hook edits) as one numbered `!` block at the end, with preconditions; a sequence that can fail halfway is one script I checked (added 2026-12-14). Never chain a blockable command onto other work, including as a separate tool call in the same message: the other calls still run when it is refused (tightened 2026-12-02). Before offering a step that discards work (`reset --hard`, `branch -D`, `checkout -- .`, force push), run `git status` and `git log` on that repo and say what it would drop (added 2026-11-18)
 
 ## Ratchet (added 2026-09-01)
 - Every repeated correction becomes permanent infrastructure, fixed at the strongest layer available: architecture > types > a lint or CI check whose error names the fix > a test > a hook > a rule. If I correct the same mistake a 3rd time, propose the conversion - the 4th time should never happen
 - New rules added to this file get a date (YYYY-MM-DD). On review, delete rules a hook now enforces and reconcile contradictions (added 2026-09-02)
 
 ## Routing (added 2026-09-02)
-- Adding a skill or agent: decide on its `~/.claude/hooks/skill-router.md` row in the same change (`hooks/text.test.sh` catches a renamed or removed one).
+- Adding a skill or agent: decide on its `~/.claude/hooks/skill-router.md` row in the same change.
 
 ## What NOT to Do
 - Don't create README or documentation files unless asked
 
 ## Session Management
-- **Revised 2026-11-11:** auto-memory keeps durable facts. A long run keeps a `TASKS.md` checklist in the repo (tick items, add what you find) so state survives compaction. Use /save-session only for work that continues in a later session, at the point you stop
+- **Revised 2026-11-11:** auto-memory keeps durable facts. Use /save-session only for work that continues in a later session, at the point you stop
