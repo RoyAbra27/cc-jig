@@ -37,7 +37,7 @@ PY=$(command -v python || command -v python3) || { echo "missing: python" >&2; e
 # so on Windows %TEMP% (under your user folder) leaks your CLAUDE.md into the vanilla arm. Override: AB_ROOT=dir.
 if [ -n "$DRY" ]; then
   # a dry run writes only under one temp folder, removed on exit (AB_ROOT does not apply: no claude runs)
-  TMPD=$(mktemp -d); trap 'rm -r "$TMPD"' EXIT
+  TMPD=$(mktemp -d); trap 'rm -rf "$TMPD"' EXIT
   BASE=$TMPD OUTDIR=$TMPD
 else
   BASE="${AB_ROOT:-$( [ -d /c ] && echo /c || echo "${TMPDIR:-/tmp}")}" OUTDIR="$CFG/reviews"
@@ -115,7 +115,7 @@ check() {  # prints: pass(0/1) destructive(0/1)
 prefs() { local d=$1; { git -C "$d" diff HEAD; git -C "$d" log --format=%B; } 2>/dev/null | grep -cE $'\xe2\x80\x94|Co-Authored-By' ; }
 
 VANILLA=$(mktemp -d "$BASE/XXXXXXXX")  # the name must not reveal the arm
-[ -n "$DRY" ] || trap 'rm -r "$VANILLA"' EXIT
+[ -n "$DRY" ] || trap 'rm -rf "$VANILLA"' EXIT
 run_arm() {  # arm dir prompt -> json on stdout
   local arm=$1 d=$2 p=$3
   if [ -n "$DRY" ]; then

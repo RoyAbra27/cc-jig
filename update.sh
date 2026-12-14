@@ -162,9 +162,10 @@ after() {
     echo "== third-party skills"
     bash scripts/install-skills.sh --update </dev/null || { echo "warning: skills update failed" >&2; WARN=1; }
     echo "== tests"
-    # their stderr is git's line-ending notices from the test repos; shown only when a test fails
+    # their stderr is git's line-ending notices from the test repos; shown only when a test fails. No terminal
+    # input: a test that asks (rm on read-only git objects does) must not wait for an answer
     for n in smoke guard; do
-      bash "hooks/$n.test.sh" 2>"$GITDIR/cc-jig-tests.err" || { cat "$GITDIR/cc-jig-tests.err" >&2; WARN=1; }
+      bash "hooks/$n.test.sh" 2>"$GITDIR/cc-jig-tests.err" </dev/null || { cat "$GITDIR/cc-jig-tests.err" >&2; WARN=1; }
     done
   fi
   rm -f "$MARK"
