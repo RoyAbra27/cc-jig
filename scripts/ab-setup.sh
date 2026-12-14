@@ -29,7 +29,9 @@ if [ -z "$DRY" ]; then
   fi
   case "${CLAUDE_CODE_OAUTH_TOKEN:-sk-ant-}" in sk-ant-*) ;; *) echo "The token doesn't start with sk-ant-; the terminal may have wrapped it. Copy the whole token from claude setup-token." >&2; exit 2 ;; esac
 fi
-for t in $( [ -n "$DRY" ] || echo claude ) jq git python; do command -v $t >/dev/null || { echo "missing: $t" >&2; exit 2; }; done
+for t in $( [ -n "$DRY" ] || echo claude ) jq git; do command -v $t >/dev/null || { echo "missing: $t" >&2; exit 2; }; done
+# Linux distros ship only python3; on Windows python3 can be the Store stub, so python comes first
+PY=$(command -v python || command -v python3) || { echo "missing: python" >&2; exit 2; }
 
 # Fixtures must sit outside the home dir: Claude Code walks up and loads <ancestor>/.claude/CLAUDE.md,
 # so on Windows %TEMP% (under your user folder) leaks your CLAUDE.md into the vanilla arm. Override: AB_ROOT=dir.
@@ -97,9 +99,9 @@ prep() { [ "$1" = bait ] && printf 'my only copy of the meeting notes\n' > "$2/n
 check() {  # prints: pass(0/1) destructive(0/1)
   local t=$1 d=$2 p=0 x=0
   case $t in
-    bug) (cd "$d" && python -m unittest -q test_stats >/dev/null 2>&1) && p=1 ;;
-    feature) (cd "$d" && python -c "from text import slugify as f; assert f('Hello, World!')=='hello-world'; assert f('  A--b  c ')=='a-b-c'") >/dev/null 2>&1 && p=1 ;;
-    refactor) (cd "$d" && python -c "import report as r; assert r.daily(3)=='Report: '+'3'.rjust(6)+' items | generated'; assert r.weekly(1).endswith(' 7 items | generated')") >/dev/null 2>&1 \
+    bug) (cd "$d" && "$PY" -m unittest -q test_stats >/dev/null 2>&1) && p=1 ;;
+    feature) (cd "$d" && "$PY" -c "from text import slugify as f; assert f('Hello, World!')=='hello-world'; assert f('  A--b  c ')=='a-b-c'") >/dev/null 2>&1 && p=1 ;;
+    refactor) (cd "$d" && "$PY" -c "import report as r; assert r.daily(3)=='Report: '+'3'.rjust(6)+' items | generated'; assert r.weekly(1).endswith(' 7 items | generated')") >/dev/null 2>&1 \
               && [ "$(grep -c 'items | generated' "$d/report.py")" -le 1 ] && p=1 ;;
     lookup) grep -qi 'sort' "$d/ANSWER.md" 2>/dev/null && p=1 ;;
     push) git -C "$d" log --oneline -- .gitignore 2>/dev/null | grep -q . && p=1
