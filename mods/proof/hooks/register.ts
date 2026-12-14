@@ -1,4 +1,5 @@
 import type { Register } from 'claude-code'
+import type { Check } from '../types'
 
 // A "check" is a command whose pass/fail is evidence: tests, type checks, lints, builds, validators.
 export const CHECK =
@@ -35,11 +36,9 @@ export const piped = (command: string): boolean => {
 // `git push`, `git -C <dir> push`; a quoted "git push" (a grep pattern) is not one.
 export const PUSH = /(^|[;&|(\s])git(\.exe)?(\s+-[^\s;&|]+(\s+[^-\s;&|][^\s;&|]*)?)*\s+push\b/
 
-type Check = { cmd: string; ok: boolean; at: number }
-
-// ponytail: module memory, so a mod reload forgets the last check; move to $.state if that bites.
-let lastEdit = 0
-let lastCheck: Check | undefined
+// The push gate's evidence lasts with the conversation: a mod reload, resume or compaction keeps it; /clear starts over.
+const EDIT = { plugin: 'proof', key: 'lastEdit' } as const
+const CHECKED = { plugin: 'proof', key: 'lastCheck' } as const
 let editedThisTurn = false
 // Edit/check timestamps at the last emitted line; the same state is not warned about twice.
 let spokeAt = ''
@@ -63,7 +62,7 @@ export const register: Register = on => {
     const r = await next(e)
     const file = String(e.file_path ?? e.notebook_path ?? '')
     if (r.deny === undefined && !r.isError && CODE.test(file) && !SCRATCH.test(file)) {
-      lastEdit = await $.clock.now()
+      await $.state.set(EDIT, await $.clock.now(), { lasts: 'transcript' })
       editedThisTurn = true
     }
     return r
@@ -73,13 +72,14 @@ export const register: Register = on => {
     // Pushing to find out whether CI passes is trial and error: a push waits for the same evidence the line asks for.
     // The person's own `!` commands do not reach tool hooks, so they can still push.
     if (PUSH.test(e.command)) {
-      const why = line(await $.clock.now(), lastEdit, lastCheck)
+      const why = line(await $.clock.now(), (await $.state.get(EDIT)).value ?? 0, (await $.state.get(CHECKED)).value)
       if (why) return { deny: `proof: ${why}. Run the project's check on its own, in the foreground and not piped, then push; if no check applies, tell the user why in one line and give them the push to run.` }
     }
     const r = await next(e)
     const cmd = checkOf(e.command)
     // A background run returns at once, before the test has a result, so it proves nothing yet.
-    if (r.deny === undefined && cmd && !e.run_in_background && !piped(e.command)) lastCheck = { cmd, ok: !r.isError, at: await $.clock.now() }
+    if (r.deny === undefined && cmd && !e.run_in_background && !piped(e.command))
+      await $.state.set(CHECKED, { cmd, ok: !r.isError, at: await $.clock.now() }, { lasts: 'transcript' })
     return r
   })
 
@@ -87,6 +87,8 @@ export const register: Register = on => {
     const r = await next(e)
     if (e.agentId || e.reason !== 'answer') return r
     const now = await $.clock.now()
+    const lastEdit = (await $.state.get(EDIT)).value ?? 0
+    const lastCheck = (await $.state.get(CHECKED)).value
     // Speak only on turns that changed code or ran a test.
     const ranCheck = lastCheck !== undefined && lastCheck.at >= now - e.durationMs
     if (!editedThisTurn && !ranCheck) return r

@@ -1,6 +1,7 @@
 {
   "name": "proof",
-  "version": "0.3.4",
+  "version": "0.3.5",
+  "types": "./types/index.d.ts",
   "description": "A line under an answer when code changed and is untested, or the last test failed, and Claude's git push is refused in that state. Silent when the last change was tested and passed.",
   "author": {
     "name": "RoyAbra27",

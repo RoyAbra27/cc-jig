@@ -131,6 +131,15 @@ test('a push after a failed test is refused', async ($, on) => {
   expect(await denyOf($.tool.call(bash('git push')))).toContain('✘ test failed: npm test')
 })
 
+test('a failed test stored before a reload or resume still refuses the push', async ($, on) => {
+  setup(on, { isError: false })
+  on('state.get', (_, e: { key: string }) => ({
+    value: e.key === 'lastCheck' ? { value: { cmd: 'npm test', ok: false, at: 1_000 }, version: 1 } : { value: 500, version: 1 },
+  }))
+  clock = 61_000
+  expect(await denyOf($.tool.call(bash('git push')))).toContain('✘ test failed: npm test (1m ago)')
+})
+
 test('a push with no code edit, or after a passing test, goes through', async ($, on) => {
   setup(on, { isError: false })
   expect(await denyOf($.tool.call(bash('git push')))).toBeUndefined()
