@@ -243,7 +243,7 @@
     "kotlin-lsp@claude-plugins-official": true,
     "merman@merman": true,
     "agent-standup-band@double-geste": true,
-    "chapters@modmyclaude": true,
+    "chapters@modmyclaude": false,
     "proof@local-mods": true,
     "ready@local-mods": true,
     "shot@local-mods": true,
@@ -257,7 +257,12 @@
     "parallel-ticket-delivery": "user-invocable-only",
     "codebase-design": "user-invocable-only",
     "android-material3-design-system": "user-invocable-only",
-    "android-viewsystem-foundations": "user-invocable-only"
+    "android-viewsystem-foundations": "user-invocable-only",
+    "anthropic-skills:built-in-browser": "off",
+    "anthropic-skills:computer-use": "off",
+    "anthropic-skills:docx": "off",
+    "anthropic-skills:pdf": "off",
+    "anthropic-skills:skill-creator": "off"
   },
   "extraKnownMarketplaces": {
     "claude-hud": {

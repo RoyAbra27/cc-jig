@@ -73,7 +73,7 @@ Third-party skills are installed from upstream by `scripts/install-skills.sh`, n
 | android-material3-design-system, android-viewsystem-foundations | [krutikJain/android-agent-skills](https://github.com/krutikJain/android-agent-skills) | MIT |
 | brainstorming, writing-plans, subagent-driven-development | [obra/superpowers](https://github.com/obra/superpowers) | MIT |
 
-Plugins: [ponytail](https://github.com/DietrichGebert/ponytail), [hyperframes](https://github.com/heygen-com/hyperframes), [merman](https://github.com/iamrohithrnair/merman), [agent-standup](https://github.com/Atoll92/agent-standup), [claude-code-mods](https://github.com/modmyclaude/claude-code-mods) and the official Claude plugins. The git guardrails in `guard.sh` are adapted from mattpocock/skills.
+Plugins: [ponytail](https://github.com/DietrichGebert/ponytail), [hyperframes](https://github.com/heygen-com/hyperframes), [merman](https://github.com/iamrohithrnair/merman), [agent-standup](https://github.com/Atoll92/agent-standup) and the official Claude plugins. The git guardrails in `guard.sh` are adapted from mattpocock/skills.
 
 ## License
 
