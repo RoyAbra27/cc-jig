@@ -42,4 +42,4 @@
 - Don't create README or documentation files unless asked
 
 ## Session Management
-- **Revised 2026-11-11:** auto-memory keeps durable facts. Use /save-session only for work that continues in a later session, at the point you stop
+- **Revised 2026-11-11:** Use /save-session only for work that continues in a later session, at the point you stop
