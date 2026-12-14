@@ -36,7 +36,13 @@ export const notice = (heading: string, examples: string[] = []): string =>
   `Ratchet: "${heading}" has now been corrected ${THRESHOLD} times${examples.length ? ` (counted: ${examples.map(x => `"${x}"`).join('; ')})` : ''}. Per the Ratchet rule, propose the strongest layer that fits (a type, a lint or CI check, a test, a hook) instead of another reminder.`
 
 type Env = { env: { get: (n: 'USERPROFILE' | 'HOME') => Promise<string | undefined> } }
-type Fs = Env & { fs: { read: (p: string) => Promise<string> } }
+type Fs = Env & {
+  fs: {
+    read: (p: string) => Promise<string>
+    stat: (p: string) => Promise<{ version?: number }>
+    write: { (p: string, data: string): Promise<void>; (p: string, data: string, o: { ifVersion: number }): Promise<{ isSet: boolean }> }
+  }
+}
 
 async function home($: Env): Promise<string> {
   return ((await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) ?? '').replace(/\\/g, '/')
@@ -54,6 +60,23 @@ async function load($: Fs): Promise<Store> {
   } catch {
     return { counts: {} }
   }
+}
+
+// Two sessions can count at once: write only while the file is still the one read (0 = absent), else re-read.
+export async function count($: Fs, heading: string, text: string): Promise<ReturnType<typeof bump> | undefined> {
+  const p = await storePath($)
+  for (let i = 0; i < 5; i++) {
+    const version = await $.fs.stat(p).then(s => s.version, () => 0)
+    const r = bump(await load($), heading, text)
+    const data = JSON.stringify(r.store, null, 2)
+    // No version (a hook answered stat without one): nothing to condition on, so a plain write.
+    if (version === undefined) {
+      await $.fs.write(p, data)
+      return r
+    }
+    if ((await $.fs.write(p, data, { ifVersion: version })).isSet) return r
+  }
+  return undefined
 }
 
 export const register: Register = on => {
@@ -77,8 +100,9 @@ export const register: Register = on => {
             [...headings, NONE],
           )
           if (label === undefined || label === NONE) return
-          const { store, hit } = bump(await load($), label, e.text)
-          await $.fs.write(await storePath($), JSON.stringify(store, null, 2))
+          const counted = await count($, label, e.text)
+          if (!counted) return
+          const { store, hit } = counted
           if (hit) {
             $.ui.log(notice(label, store.examples?.[label]))
             $.ui.toast(notice(label), { timeoutMs: 10000 })

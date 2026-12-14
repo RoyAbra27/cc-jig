@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { CORRECTION, bump, headingsOf, list, notice } from './register'
+import { CORRECTION, bump, count, headingsOf, list, notice } from './register'
 
 test('prefilter catches corrections and skips plain asks', async () => {
   for (const t of ["No, use the other file", "don't add a README", 'stop doing that', 'you did it again', 'I told you twice', 'that is wrong'])
@@ -27,9 +27,10 @@ test('a correction prompt is classified, counted in the store, and notices at 3'
   const logs: string[] = []
   on('env.get', (_, e) => ({ value: e.name === 'USERPROFILE' ? '/home/t' : undefined }))
   on('fs.read', (_, e) => ({ value: e.path.endsWith('CLAUDE.md') ? '## Git Workflow\n## Verification\n' : stored || '{"counts":{}}' }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: stored.length, mtimeMs: 0, isLink: false, version: stored.length } }))
   on('fs.write', (_, e) => {
     stored = e.text
-    return { value: undefined }
+    return { value: { isSet: true, version: stored.length } }
   })
   on('model.classify', () => ({ value: 'Git Workflow' }))
   on('ui.log', (_, e) => {
@@ -59,4 +60,32 @@ test('excerpts are one line of at most 120 characters, the last 5 per heading, a
   expect(kept.every(x => x.length === 120 && !x.includes('\n'))).toBe(true)
   expect(list(s)).toContain('    "fix 5 x')
   expect(list(s)).toContain('  2  Old')
+})
+
+test('a count another session wrote between read and write is kept, not overwritten', async () => {
+  let file = JSON.stringify({ counts: { A: 1 } })
+  let version = 1
+  let raced = false
+  const $ = {
+    env: { get: async () => '/home/t' },
+    fs: {
+      read: async () => file,
+      stat: async () => ({ version }),
+      write: async (_: string, data: string, o: { ifVersion: number }) => {
+        // The first attempt loses: another session counts "B" after this one read the file.
+        if (!raced) {
+          raced = true
+          file = JSON.stringify({ counts: { A: 1, B: 1 } })
+          version++
+        }
+        if (o.ifVersion !== version) return { isSet: false }
+        file = data
+        version++
+        return { isSet: true }
+      },
+    },
+  }
+  const r = await count($ as never, 'A', 'no')
+  expect(r?.store.counts).toEqual({ A: 2, B: 1 })
+  expect(JSON.parse(file).counts).toEqual({ A: 2, B: 1 })
 })
