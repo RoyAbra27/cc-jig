@@ -50,7 +50,8 @@ jobs:
       - name: syntax
         working-directory: ${{ runner.temp }}/home/.claude
         run: |
-          for f in hooks/*.sh scripts/*.sh skills/*/scripts/*.sh bootstrap.sh update.sh; do bash -n "$f" || exit 1; done
+          for f in hooks/*.sh scripts/*.sh skills/*/scripts/*.sh bootstrap.sh update.sh install.sh; do bash -n "$f" || exit 1; done
+          node --check scripts/settings-merge.js
           jq empty settings.json
           PY=$(command -v python || command -v python3)
           "$PY" -m py_compile hooks/*.py scripts/*.py scripts/fix-mining/*.py skills/*/scripts/*.py && "$PY" scripts/loop-metrics.py --help
@@ -67,5 +68,13 @@ jobs:
           bash hooks/costly_loop.test.sh
           bash hooks/compaction.test.sh
           bash hooks/update.test.sh
+          bash hooks/install.test.sh
+          bash scripts/settings-merge.test.sh
+          bash scripts/sync-plugins.test.sh
           bash hooks/no-questions.test.sh
           bash scripts/corrections.test.sh
+      # curl | bash on a Mac runs Apple's bash 3.2, whatever bash the runner puts first on PATH
+      - name: install and update under macOS /bin/bash
+        if: matrix.os == 'macos-latest'
+        working-directory: ${{ runner.temp }}/home/.claude
+        run: /bin/bash --version | head -1 && /bin/bash hooks/install.test.sh && /bin/bash hooks/update.test.sh && /bin/bash scripts/sync-plugins.test.sh
