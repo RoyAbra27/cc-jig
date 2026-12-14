@@ -5,11 +5,21 @@
 #        add --dry-run to print the commands instead of running them
 #        add --update to reinstall skills that are already installed
 # Already-installed skills are skipped unless --update. Exits 1 if any selected install failed.
+# Your edits survive --update: each install records the skill's .md checksums in local/skill-sums, and a skill
+# whose .md files no longer match is kept as it is. One installed before that record existed is copied to
+# local/skill-backups first; the copy stays only when the reinstall changed it.
 set -uo pipefail
 SKILLS_DIR="${SKILLS_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills}"
+LOCAL="$(dirname "$SKILLS_DIR")/local" SUMS="$(dirname "$SKILLS_DIR")/local/skill-sums"
+# mdsum <dir>: one checksum over the names and contents of the .md files in <dir>
+mdsum() { (cd "$1" 2>/dev/null && find . -type f -name '*.md' | LC_ALL=C sort | while IFS= read -r f; do printf '%s ' "$f"; cksum < "$f"; done) | cksum; }
 # Pinned CLIs, each published at least two weeks before it was picked: skills 1.8.1 (2026-11-11), impeccable 4.8.2 (2026-11-09)
 sk='npx -y skills@1.8.1 add'
 T=(-g -a claude-code)
+# skills 1.8.1 needs Node 22.20 or newer; distro packages are older (Ubuntu 24.04: 18.19)
+OLD_NODE=""
+node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 20) ? 0 : 1)' 2>/dev/null ||
+  OLD_NODE=$(node --version 2>/dev/null || echo "not installed")
 
 CATALOG=(
   "archify|diagrams and one-page explainers|$sk https://github.com/tt-a1i/archify --skill archify ${T[*]}"
@@ -57,7 +67,7 @@ case "$SELECT" in
   *)    PICK=$(printf '%s' "$SELECT" | tr ', ' '\n\n' | grep -v '^$') ;;
 esac
 
-failed=()
+failed=() done_names=() baks=() old_node=()
 for n in $PICK; do
   want=$n
   if ! [[ "$n" =~ ^[0-9]+$ ]]; then  # a skill name: look up its row number
@@ -71,7 +81,21 @@ for n in $PICK; do
   if [ "$UPDATE" = 1 ] && [ ! -f "$SKILLS_DIR/$name/SKILL.md" ]; then continue; fi
   if [ "$UPDATE" = 0 ] && [ -f "$SKILLS_DIR/$name/SKILL.md" ]; then echo "ok        $name"; continue; fi
   if [ "$DRY" = 1 ]; then echo "would run $cmd"; continue; fi
-  eval "$cmd" && echo "installed $name" || failed+=("skill $name")
+  if [ -n "$OLD_NODE" ] && [ "${cmd#"$sk"}" != "$cmd" ]; then old_node+=("$name"); continue; fi
+  bak=""
+  if [ "$UPDATE" = 1 ]; then
+    rec=$(awk -v n="$name" '$1 == n {print $2, $3}' "$SUMS" 2>/dev/null)
+    if [ -n "$rec" ] && [ "$rec" != "$(mdsum "$SKILLS_DIR/$name")" ]; then
+      echo "kept      $name: you edited it (for upstream's version: move $SKILLS_DIR/$name away, then bash install-skills.sh --select $name)"
+      continue
+    fi
+    if [ -z "$rec" ]; then
+      bak="$LOCAL/skill-backups/$name-$(date +%Y%m%d-%H%M%S)"
+      mkdir -p "$bak" && cp -R "$SKILLS_DIR/$name/." "$bak/" || { failed+=("skill $name (could not back it up first)"); continue; }
+    fi
+  fi
+  if eval "$cmd"; then echo "installed $name"; done_names+=("$name"); baks+=("$bak")
+  else failed+=("skill $name"); [ -z "$bak" ] || echo "          your copy of $name from before is in $bak"; fi
 done
 
 # frontend-flow runs unslop itself; upstream lets it self-trigger and compete with Impeccable
@@ -81,4 +105,17 @@ if [ "$DRY" = 0 ] && [ -f "$HM" ] && ! grep -q '^disable-model-invocation:' "$HM
   awk '!d && /^name:/ {print "disable-model-invocation: true"; d=1} {print}' "$HM" > "$HM.tmp" && mv "$HM.tmp" "$HM" && echo "patched   unslop (user-invoke only)"
 fi
 
+# record what this run installed (after the patch above); a backup the reinstall left unchanged is not needed
+i=0
+while [ "$i" -lt ${#done_names[@]} ]; do
+  n="${done_names[$i]}" b="${baks[$i]}" s=$(mdsum "$SKILLS_DIR/${done_names[$i]}")
+  mkdir -p "$LOCAL" && { awk -v n="$n" '$1 != n' "$SUMS" 2>/dev/null; echo "$n $s"; } > "$SUMS.tmp" && mv "$SUMS.tmp" "$SUMS"
+  if [ -n "$b" ]; then
+    if [ "$(mdsum "$b")" = "$s" ]; then rm -rf "$b"; rmdir "$LOCAL/skill-backups" 2>/dev/null
+    else echo "          $n changed; your copy from before is in $b (in case you had edited it)"; fi
+  fi
+  i=$((i + 1))
+done
+
+[ ${#old_node[@]} -eq 0 ] || failed+=("${old_node[*]}: the skills installer needs Node 22.20 or newer (yours: $OLD_NODE). Install it (https://nodejs.org/en/download), then rerun bash \"$0\"")
 [ ${#failed[@]} -eq 0 ] || { printf 'failed: %s\n' "${failed[@]}" >&2; exit 1; }

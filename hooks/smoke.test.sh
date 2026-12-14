@@ -145,6 +145,34 @@ out=$(SKILLS_DIR="$(mktemp -d)" bash "$DIR/../scripts/install-skills.sh" --selec
 [ "$(printf '%s\n' "$out" | grep -c '^would run ')" = 1 ] && printf '%s' "$out" | grep -q -- '--skill brainstorming ' \
   || { echo "FAIL install-skills.sh --select brainstorming: $out"; FAIL=1; }
 
+# install-skills.sh --update keeps a skill you edited, and backs up one it has no record of
+SK=$(mktemp -d); mkdir -p "$SK/bin" "$SK/cfg/skills"
+# a stub npx: writes the --skill it is given with $STUB_BODY, as `skills add` would
+printf '#!/usr/bin/env bash\nwhile [ $# -gt 0 ]; do [ "$1" = --skill ] && n=$2; shift; done\nmkdir -p "$SKILLS_DIR/$n" && printf "%%s\\n" "$STUB_BODY" > "$SKILLS_DIR/$n/SKILL.md"\n' > "$SK/bin/npx"; chmod +x "$SK/bin/npx"
+# a stub node for the version check (CI runners ship older ones); STUB_OLD_NODE=1 makes it too old
+printf '#!/usr/bin/env bash\n[ "$1" = --version ] && { echo v18.19.1; exit 0; }\n[ "${STUB_OLD_NODE:-}" != 1 ]\n' > "$SK/bin/node"; chmod +x "$SK/bin/node"
+isk() { STUB_BODY="$1" SKILLS_DIR="$SK/cfg/skills" PATH="$SK/bin:$PATH" bash "$DIR/../scripts/install-skills.sh" --select grilling ${2:+"$2"} 2>&1; }
+body() { cat "$SK/cfg/skills/grilling/SKILL.md"; }
+isk v1 >/dev/null; isk v2 --update >/dev/null
+[ "$(body)" = v2 ] || { echo "FAIL install-skills.sh --update did not update an unedited skill: $(body)"; FAIL=1; }
+printf 'mine\n' > "$SK/cfg/skills/grilling/SKILL.md"
+out=$(isk v3 --update)
+{ [ "$(body)" = mine ] && printf '%s' "$out" | grep -q '^kept      grilling: you edited it'; } || { echo "FAIL install-skills.sh --update overwrote an edited skill: $(body) / $out"; FAIL=1; }
+rm "$SK/cfg/local/skill-sums"
+out=$(isk v4 --update)
+b=$(find "$SK/cfg/local/skill-backups" -name SKILL.md 2>/dev/null)
+{ [ "$(body)" = v4 ] && [ -n "$b" ] && [ "$(cat "$b")" = mine ] && printf '%s' "$out" | grep -q 'your copy from before is in'; } \
+  || { echo "FAIL install-skills.sh --update with no record: no backup of the old copy: $(body) / $b / $out"; FAIL=1; }
+find "$SK/cfg/local/skill-backups" -type f -delete; find "$SK/cfg/local/skill-backups" -depth -type d -exec rmdir {} \;
+rm "$SK/cfg/local/skill-sums"; isk v4 --update >/dev/null
+[ -e "$SK/cfg/local/skill-backups" ] && { echo "FAIL install-skills.sh kept a backup the reinstall did not change"; FAIL=1; }
+# a Node too old for the skills installer: one line that says so, and the installer is not run
+rm -r "$SK/cfg/skills/grilling"
+out=$(STUB_OLD_NODE=1 isk v5); rc=$?
+{ [ "$rc" -ne 0 ] && [ ! -e "$SK/cfg/skills/grilling" ] && printf '%s' "$out" | grep -q 'grilling: the skills installer needs Node 22.20 or newer (yours: v18.19.1)'; } \
+  || { echo "FAIL install-skills.sh with an old Node: rc $rc / $out"; FAIL=1; }
+find "$SK" -type f -delete; find "$SK" -depth -type d -exec rmdir {} \;
+
 # weekly-review.sh --data on a config dir whose repos.txt lists no repo, then one product repo and fix subjects
 WR=$(mktemp -d); mkdir -p "$WR/hooks" "$WR/scripts" "$WR/skills/s" "$WR/local" "$WR/projects/C--my-repo-app" "$WR/my_fix_repo"
 cp "$DIR/../scripts/weekly-review.sh" "$DIR/../scripts/corrections.py" "$WR/scripts/"; printf '{"enabledPlugins":{}}' > "$WR/settings.json"; printf '{}' > "$WR/.claude.json"
