@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { CHECK, CODE, SCRATCH, checkOf, line, piped } from './register'
+import { CHECK, CODE, PUSH, SCRATCH, checkOf, line, piped } from './register'
 
 test('the shown command starts at the check, and scratch files are not edits', async () => {
   expect(checkOf('cd /work/proj && npm run verify:core')).toBe('npm run verify:core')
@@ -105,4 +105,38 @@ test('editing only a .md file is silent', async ($, on) => {
 test('subagent turn is silent', async ($, on) => {
   const r = await run($, on, [[10_000, () => $.tool.call(edit('src/a.ts'))]], true, done({ agentId: 'sub' }))
   expect(r.text).toBe('x')
+})
+
+test('git push is told apart from other commands', async () => {
+  for (const c of ['git push', 'git -C "C:/r/app" push -u origin b', 'cd x && git push origin main', 'npm test && git push'])
+    expect(PUSH.test(c)).toBe(true)
+  for (const c of ['git status', 'grep -n "git push" notes.md', 'gh pr create', 'git pull'])
+    expect(PUSH.test(c)).toBe(false)
+})
+
+const denyOf = async (p: Promise<unknown>) => ((await p) as { deny?: string }).deny
+
+test('a push after an untested code edit is refused', async ($, on) => {
+  setup(on, { isError: false })
+  clock = 10_000
+  await $.tool.call(edit('src/a.ts'))
+  clock = 20_000
+  expect(await denyOf($.tool.call(bash('git push')))).toContain('⚠ untested: code changed and no test has run this session')
+})
+
+test('a push after a failed test is refused', async ($, on) => {
+  setup(on, { isError: true })
+  clock = 10_000
+  await $.tool.call(bash('npm test'))
+  expect(await denyOf($.tool.call(bash('git push')))).toContain('✘ test failed: npm test')
+})
+
+test('a push with no code edit, or after a passing test, goes through', async ($, on) => {
+  setup(on, { isError: false })
+  expect(await denyOf($.tool.call(bash('git push')))).toBeUndefined()
+  clock = 10_000
+  await $.tool.call(edit('src/a.ts'))
+  clock = 20_000
+  await $.tool.call(bash('npm test'))
+  expect(await denyOf($.tool.call(bash('git push origin b')))).toBeUndefined()
 })

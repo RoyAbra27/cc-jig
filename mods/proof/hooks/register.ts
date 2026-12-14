@@ -32,6 +32,9 @@ export const piped = (command: string): boolean => {
   return own.includes('|')
 }
 
+// `git push`, `git -C <dir> push`; a quoted "git push" (a grep pattern) is not one.
+export const PUSH = /(^|[;&|(\s])git(\.exe)?(\s+-[^\s;&|]+(\s+[^-\s;&|][^\s;&|]*)?)*\s+push\b/
+
 type Check = { cmd: string; ok: boolean; at: number }
 
 // ponytail: module memory, so a mod reload forgets the last check; move to $.state if that bites.
@@ -67,6 +70,12 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    // Pushing to find out whether CI passes is trial and error: a push waits for the same evidence the line asks for.
+    // The person's own `!` commands do not reach tool hooks, so they can still push.
+    if (PUSH.test(e.command)) {
+      const why = line(await $.clock.now(), lastEdit, lastCheck)
+      if (why) return { deny: `proof: ${why}. Run the project's check on its own, in the foreground and not piped, then push; if no check applies, tell the user why in one line and give them the push to run.` }
+    }
     const r = await next(e)
     const cmd = checkOf(e.command)
     // A background run returns at once, before the test has a result, so it proves nothing yet.

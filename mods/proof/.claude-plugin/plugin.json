@@ -1,7 +1,7 @@
 {
   "name": "proof",
-  "version": "0.3.3",
-  "description": "Alarm-only line under an answer: speaks only when code changed and is untested, or the last test failed. Silent when the last change was tested and passed.",
+  "version": "0.3.4",
+  "description": "A line under an answer when code changed and is untested, or the last test failed, and Claude's git push is refused in that state. Silent when the last change was tested and passed.",
   "author": {
     "name": "RoyAbra27",
     "url": "https://github.com/RoyAbra27"
