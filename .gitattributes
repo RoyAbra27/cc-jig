@@ -1,2 +1,4 @@
 # LF everywhere: the hooks run under bash on macOS and Linux too, and CRLF breaks bash
 * text=auto eol=lf
+# merged key by key (scripts/settings-merge.js); bootstrap.sh and update.sh define the driver in .git/config
+settings.json merge=cc-jig-settings
