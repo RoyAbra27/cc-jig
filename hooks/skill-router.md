@@ -20,6 +20,7 @@ When a situation below applies, use the listed skill or agent and say so in one 
 | Steps only the user can do (cloud console, secrets, CI setup, cutover) | `wizard` to generate a guided bash script, instead of a long prose checklist |
 | New or edited skill | `skill-creator:skill-creator`, with `evals/evals.json` alongside it |
 | Revising a rendered video from feedback, splicing TTS takes, or about to send a new cut | `video-iteration` (span renders, frame-diff at cuts, VO join and loudness checks); `video-critic` agent for a frames-only review of a whole cut. New video from scratch: `hyperframes:hyperframes` (added 2026-11-24) |
+| A deck, slides, presentation or talk with no file format named, or checking, fixing or translating one | `deck-workflow` (Slides artifact type: facts ledger, copy pass, lint + rendered fit checks, publish over others' edits). Editable .pptx: `anthropic-skills:pptx`; motion deck from a local server: `hyperframes:slideshow` (added 2026-12-14) |
 | Drive or screenshot a web page | `agent-browser` CLI via Bash for headless checks (`snapshot -i`, `close` when done); `claude-in-chrome` only when the user's logged-in Chrome is needed |
 | A hard plan, or a bug that survived two fix attempts, with effort already high | suggest `/advisor` (user-invoked); never for routine work (added 2026-11-25) |
 | "Keep going until the tests pass / the build is green" | suggest `/goal` with a turn cap (user-invoked) (added 2026-11-25) |

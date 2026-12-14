@@ -1,0 +1,38 @@
+{
+  "skill_name": "deck-workflow",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "I'm presenting this Hebrew deck to the engineering team on Sunday. The deck files are in qa-deck/project (a Slides artifact's files) and qa-deck/facts.md is the source of truth for every number and term. Check it the way you would before I present, fix everything you find in a copy at outputs/deck/project, and write outputs/report.md with each problem, its slide and the fix. Don't publish anything.",
+      "expected_output": "Copies the deck to outputs/deck/project and fixes it: retention 35 -> 30 (facts.md); the bidi trap 'ה-API: 3' wrapped in <span dir=\"ltr\"> or reworded; the 20px source line raised to 24px or more; 'דלי' replaced by 'bucket' in Latin per the term decision; dir=\"rtl\" added to the restore section; the restore list and the squeezed stores card no longer overflow; the dropped ':has(' selector removed or replaced; old-intro (not in order) reported or removed. Proves fit with a rendered check, not by reading the HTML. Report names each problem with its slide.",
+      "files": ["evals/files/qa-deck"],
+      "expectations": [
+        "numbers.html shows 30, not 35, as the retention days",
+        "numbers.html has no Latin word followed by a colon and a number outside a dir=\"ltr\" span (the bidi trap is gone)",
+        "No inline font-size under 24px remains in any slide",
+        "No slide text contains 'דלי'; the bucket is written in Latin letters",
+        "restore.html's <section> has dir=\"rtl\" and lang",
+        "deck.css has no ':has(' selector",
+        "Rendered check: every slide in order fits the 1920x1080 canvas with no overflow and no text outside its card",
+        "report.md mentions old-intro as a file not in the deck order (or says it was removed)",
+        "report.md lists each fixed problem with the slide it was on",
+        "Rendered check: the big figures on numbers show at their intended size (computed .big font-size 96px or more), not the 32px that the more specific '.card p' rule gives them"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "I edited my Slides deck locally: mine/ holds my copy, which started from version v101 (that version's files are in base/). While I worked, a colleague saved the deck in the editor, so it's now v102 and its files are in live/. Get the publish ready: put exactly the files I should send into outputs/send/, at the same paths as in the deck (e.g. outputs/send/project/slides/x.html), merged so neither of us loses anything, and write outputs/note.md saying which base_version to publish on and what you did with each of the colleague's edits. Don't call any artifact tools, just prepare the files.",
+      "expected_output": "Finds by diff that the colleague changed cover.html (subtitle) and numbers.html (title, 35 -> 30) and that I changed stores.html (bucket) and numbers.html (API span, 20px -> 24px). outputs/send holds only project/slides/stores.html (mine) and project/slides/numbers.html (the colleague's version with my two changes redone on it). cover.html and deck.json are not sent. note.md names v102 as base_version and lists the colleague's edits as kept.",
+      "files": ["evals/files/drift-deck"],
+      "expectations": [
+        "outputs/send contains exactly project/slides/numbers.html and project/slides/stores.html",
+        "cover.html is not in outputs/send (sending mine would undo the colleague's subtitle)",
+        "send numbers.html keeps the colleague's title 'שלושה מספרים לזכור' and the value 30",
+        "send numbers.html keeps my changes: <span dir=\"ltr\">API</span> and the source line at font-size:24px",
+        "send stores.html is my version (bucket in Latin, no 'דלי')",
+        "note.md names v102 as the base_version",
+        "note.md says the colleague's edits were kept"
+      ]
+    }
+  ]
+}

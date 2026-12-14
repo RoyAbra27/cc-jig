@@ -1,0 +1,11 @@
+body { font-family: "Heebo", sans-serif; color: #14213d; }
+section { background: #f7f7f2; padding: 128px; display: flex; flex-direction: column; gap: 40px; }
+.title { font-size: 64px; font-weight: 800; line-height: 1.2; }
+.sub { font-size: 36px; color: #4a5568; line-height: 1.5; }
+.row { display: flex; gap: 40px; }
+.card { flex: 1; background: #ffffff; border: 2px solid #d9dde3; border-radius: 16px; padding: 40px; display: flex; flex-direction: column; gap: 16px; }
+.card h3 { font-size: 44px; }
+.card p { font-size: 32px; line-height: 1.5; }
+.big { font-size: 120px; font-weight: 800; line-height: 1; color: #1d4e89; }
+.label { font-size: 30px; color: #4a5568; line-height: 1.5; }
+ul.steps li { font-size: 44px; line-height: 1.6; }
