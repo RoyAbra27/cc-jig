@@ -69,7 +69,7 @@ When an agent reports `done`:
 ## Step 5 - Talk to the user like a coordinator
 
 The user doesn't watch the agents, so don't narrate them.
-- **While it runs:** stay silent except for a `needs_owner` question or a ticket that failed past the fix cap. Batch those questions into one message. When the user asks for status, give one line per ticket.
+- **While it runs:** one status line when a ticket lands or fails; questions only for a `needs_owner` item or a ticket that failed past the fix cap, batched into one message. When the user asks for status, give one line per ticket.
 - **At the end:** one report in attention order: (1) decisions needed, (2) failed or parked tickets with the reason, (3) PRs ready to merge, with links. In a background session there are no PRs: list each branch with its `git push -u origin <branch>` and `gh pr create` command, as one block for the user to run. List every judgment call you made on the user's behalf.
 
 ## Worktree gotchas
