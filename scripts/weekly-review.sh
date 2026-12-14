@@ -22,6 +22,9 @@ data() {
   ls -1 skills | grep -v -E '\-workspace$|^synced$'
   jq -r '.enabledPlugins | to_entries[] | select(.value) | .key' settings.json
   echo
+  echo "## Turned off (skillOverrides \"off\" in settings.json; already load nothing)"
+  jq -r '.skillOverrides // {} | to_entries[] | select(.value == "off") | .key' settings.json
+  echo
   echo "## Session-start text size (characters; tokens ~ chars/4)"
   for f in CLAUDE.md hooks/skill-router.md; do printf '%s\t%s\n' "$f" "$(wc -c < "$f")"; done
   printf 'session-context.sh output\t%s\n' "$(echo '{"source":"startup"}' | bash hooks/session-context.sh 2>/dev/null | wc -c)"
