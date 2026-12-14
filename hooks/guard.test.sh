@@ -124,46 +124,9 @@ EOF"
 check 0 'cat .env.example'
 check 0 'cat README.txt'
 check 0 'head -5 out/nights.csv'
-check 2 "cd x && python - <<'EOF'
-print('a\\\\b')
-EOF"
-check 2 "uv run --with pillow python -I - <<'EOF'
-import re; re.sub(r'\\s+', ' ', 'a  b')
-EOF"
-check 0 "python - <<'EOF'
-print('no escapes here')
-EOF"
-check 0 "cat > notes.md <<'EOF'
-a\\b
-EOF"
-check 0 'grep -n "python - <<" notes.md'
-check 0 "python - <<'EOF'
-print(1)
-EOF
-grep -E 'a\\.b' notes.md"
-check 0 "cat > bin/node <<'EOF'
-exec real-node \"\\\$@\" 2>\\&1
-EOF"
-check 2 "cat <<'EOF' | python -
-import re; print(re.sub(r'\\bx', 'y', 'x'))
-EOF"
-check 2 "python.exe - <<'EOF'
-import re; print(re.sub(r'\\bx', 'y', 'x'))
-EOF"
-check 0 "cat > notes.md <<'EOF'
-run node on C:\\x
-EOF"
-check 2 "python - <<\\EOF
-import re; print(re.sub(r'\\bx', 'y', 'x'))
-EOF"
-check 2 "cd x && C:/Python312/python.exe - <<'EOF'
-print('a\\\\0b')
-EOF"
-check 2 "/usr/local/bin/node - <<'EOF'
-console.log('a\\\\nb')
-EOF"
+# Backslashes in a heredoc into python/node pass since 2026-12-14 (Claude Code 2.1.340 fixed the mangling)
 check 0 "C:/Python312/python.exe - <<'EOF'
-print('no escapes here')
+import re; print(re.sub(r'\\bx', 'y', 'x'))
 EOF"
 
 # Background sessions (CLAUDE_JOB_DIR set) never push or open PRs; interactive ones still can.
@@ -197,11 +160,13 @@ check 0 'adb install -r app.apk'
 check 0 'adb shell pm list packages'
 
 check 2 "sed -i 's#under C:\\Users\\x#y#' f.sh"
-check 2 "cd d && sed -i.bak 's/a\\(b\\)/\\1/' f"
+check 0 "sed -i.bak 's/a\\(b\\)/\\1/' f"
 check 0 "sed -i 's/a/b/' f"
 check 0 "sed -n '1,5p' 'C:\\Users\\x.txt'"
 check 2 "sed -E -i 's/\\bx/y/' f"
-check 2 "/usr/bin/sed -i 's/a\\(b\\)/\\1/' f"
+check 0 "/usr/bin/sed -i 's/1\\.38\\.1/1.38.2/' f"
+check 2 "/usr/bin/sed -i 's#x#C:\\temp#' f"
+check 0 'grep -n "sed -i\\|\\bx" f'
 
 # rm -rf exceptions hold only for one plain line: no second line, no quoted target
 for base in '$CLAUDE_JOB_DIR/tmp/x' '.superpowers/sdd/x'; do

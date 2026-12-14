@@ -251,31 +251,13 @@ $(git -C "$R" diff HEAD -U0 2>/dev/null)"
     exit 2
   fi
   # Added 2026-11-25 (ratchet: "edit files with Edit" was ignored; a sed replacement holding \Users became \U,
-  # uppercasing the rest of the line). In-place sed with any backslash goes through the Edit tool instead.
-  if [[ $CMD == *'\'* ]] && m '(^|[;&|[:space:]/])sed([[:space:]]+-[^[:space:]]+)*[[:space:]]+(-[a-zA-Z]*i|--in-place)' "$CMD" sed; then
-    echo "Blocked by guard hook: in-place sed with a backslash, which Git Bash and sed escapes can mangle (\\U uppercases, \\1 refers back). Make the change with the Edit tool." >&2
+  # uppercasing the rest of the line). Narrowed 2026-12-14: only a backslash before a letter (\U, \t, a Windows
+  # path) changes what sed writes, so \. \[ \( \1 pass (25 blocks in a week were nearly all those), and sed -i
+  # matches outside quotes, so a grep pattern naming it passes. The heredoc-to-python/node backslash block
+  # (2026-11-24) is gone: Claude Code 2.1.340 passes backslashes as Git Bash does, checked byte for byte.
+  if m '\\[A-Za-z]' "$CMD" && m '(^|[;&|[:space:]/])sed([[:space:]]+-[^[:space:]]+)*[[:space:]]+(-[a-zA-Z]*i|--in-place)' "$UNQUOTED" sed; then
+    echo "Blocked by guard hook: in-place sed with a backslash before a letter, which sed reads as an escape (\\U uppercases, \\t is a tab, so a Windows path breaks). Make the change with the Edit tool." >&2
     exit 2
-  fi
-  # Added 2026-11-24 (ratchet: the CLAUDE.md heredoc rule was extended 4 times and still broken): backslashes
-  # in a heredoc fed to python/node get mangled through Git Bash. Heredocs without a backslash still pass.
-  # Widened 2026-12-06: an interpreter called by path at the start of a command (C:/Python312/python.exe - <<EOF)
-  # walked past this and turned a backslash-zero into a NUL byte in a test file.
-  if [[ $CMD == *'<<'* ]]; then
-    HD=
-    while IFS= read -r l || [ -n "$l" ]; do
-      [[ $l == *'<<'* ]] && m '(^|[^[:alnum:]_./-])(python[0-9.]*(\.exe)?|py|node)([[:space:]]|$)|(^|[;&|(])[[:space:]]*[^[:space:];&|<>]*/(python[0-9.]*|node)(\.exe)?([[:space:]]|$)' "$l" && { HD=1; break; }
-    done <<<"$CMD"
-    if [ -n "$HD" ]; then
-      # Only the lines between `<<DELIM` and DELIM, so text after the terminator does not count.
-      HEREDOC_BODY=$(printf '%s\n' "$CMD" | awk '
-        f { t = $0; sub(/^\t+/, "", t); if (t == d) f = 0; else print; next }
-        /<</ { s = $0; sub(/.*<<-?[[:space:]]*/, "", s); sub(/^["'\''\\]/, "", s)
-               if (match(s, /^[A-Za-z0-9_]+/)) { d = substr(s, 1, RLENGTH); f = 1 } }')
-      if [[ $HEREDOC_BODY == *'\'* ]]; then
-        echo "Blocked by guard hook: a heredoc fed to python/node contains a backslash, which Git Bash can mangle. Write the script to a file with the Write tool and run the file." >&2
-        exit 2
-      fi
-    fi
   fi
   # Added 2026-12-07 (ratchet, 6 times in a week; a later "pipeline" test run ran the admin suite): a cd that
   # starts a chained command moves the session's folder for every later call. A lone `cd <dir>` still passes:
