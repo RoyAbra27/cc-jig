@@ -15,7 +15,8 @@ LOCAL="$(dirname "$SKILLS_DIR")/local" SUMS="$(dirname "$SKILLS_DIR")/local/skil
 mdsum() { (cd "$1" 2>/dev/null && find . -type f -name '*.md' | LC_ALL=C sort | while IFS= read -r f; do printf '%s ' "$f"; cksum < "$f"; done) | cksum; }
 # Pinned CLIs, each published at least two weeks before it was picked: skills 1.8.1 (2026-11-11), impeccable 4.8.2 (2026-11-09)
 sk='npx -y skills@1.8.1 add'
-T=(-g -a claude-code)
+# -y: without it the CLI asks to proceed once per skill, and with no terminal (and no agent) it exits 0 having installed nothing
+T=(-g -a claude-code -y)
 # skills 1.8.1 needs Node 22.20 or newer; distro packages are older (Ubuntu 24.04: 18.19)
 OLD_NODE=""
 node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 20) ? 0 : 1)' 2>/dev/null ||
@@ -94,7 +95,7 @@ for n in $PICK; do
       mkdir -p "$bak" && cp -R "$SKILLS_DIR/$name/." "$bak/" || { failed+=("skill $name (could not back it up first)"); continue; }
     fi
   fi
-  if eval "$cmd"; then echo "installed $name"; done_names+=("$name"); baks+=("$bak")
+  if eval "$cmd" && [ -f "$SKILLS_DIR/$name/SKILL.md" ]; then echo "installed $name"; done_names+=("$name"); baks+=("$bak")
   else failed+=("skill $name"); [ -z "$bak" ] || echo "          your copy of $name from before is in $bak"; fi
 done
 

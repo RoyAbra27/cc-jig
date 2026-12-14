@@ -151,8 +151,15 @@ out=$(SKILLS_DIR="$(mktemp -d)" bash "$DIR/../scripts/install-skills.sh" --selec
 
 # install-skills.sh --update keeps a skill you edited, and backs up one it has no record of
 SK=$(mktemp -d); mkdir -p "$SK/bin" "$SK/cfg/skills"
-# a stub npx: writes the --skill it is given with $STUB_BODY, as `skills add` would
-printf '#!/usr/bin/env bash\nwhile [ $# -gt 0 ]; do [ "$1" = --skill ] && n=$2; shift; done\nmkdir -p "$SKILLS_DIR/$n" && printf "%%s\\n" "$STUB_BODY" > "$SKILLS_DIR/$n/SKILL.md"\n' > "$SK/bin/npx"; chmod +x "$SK/bin/npx"
+# a stub npx: writes the --skill it is given with $STUB_BODY, as `skills add` would. Like the real CLI with no
+# terminal, without its own -y (after `add`; the first -y is npx's) it asks to proceed and exits 0 having installed nothing
+cat > "$SK/bin/npx" <<'SH'
+#!/usr/bin/env bash
+a=0 y=0; while [ $# -gt 0 ]; do case "$1" in add) a=1 ;; --skill) n=$2 ;; -y) [ "$a" = 1 ] && y=1 ;; esac; shift; done
+[ "$y" = 1 ] && [ -z "${STUB_NOOP:-}" ] || exit 0
+mkdir -p "$SKILLS_DIR/$n" && printf '%s\n' "$STUB_BODY" > "$SKILLS_DIR/$n/SKILL.md"
+SH
+chmod +x "$SK/bin/npx"
 # a stub node for the version check (CI runners ship older ones); STUB_OLD_NODE=1 makes it too old
 printf '#!/usr/bin/env bash\n[ "$1" = --version ] && { echo v18.19.1; exit 0; }\n[ "${STUB_OLD_NODE:-}" != 1 ]\n' > "$SK/bin/node"; chmod +x "$SK/bin/node"
 isk() { STUB_BODY="$1" SKILLS_DIR="$SK/cfg/skills" PATH="$SK/bin:$PATH" bash "$DIR/../scripts/install-skills.sh" --select grilling ${2:+"$2"} 2>&1; }
@@ -175,6 +182,10 @@ rm -r "$SK/cfg/skills/grilling"
 out=$(STUB_OLD_NODE=1 isk v5); rc=$?
 { [ "$rc" -ne 0 ] && [ ! -e "$SK/cfg/skills/grilling" ] && printf '%s' "$out" | grep -q 'grilling: the skills installer needs Node 22.20 or newer (yours: v18.19.1)'; } \
   || { echo "FAIL install-skills.sh with an old Node: rc $rc / $out"; FAIL=1; }
+# an installer that exits 0 without installing anything is a failure, not "installed"
+out=$(STUB_NOOP=1 isk v6); rc=$?
+{ [ "$rc" -ne 0 ] && ! printf '%s' "$out" | grep -q '^installed' && printf '%s' "$out" | grep -q 'failed: skill grilling'; } \
+  || { echo "FAIL install-skills.sh reported a skill the installer did not install: rc $rc / $out"; FAIL=1; }
 find "$SK" -type f -delete; find "$SK" -depth -type d -exec rmdir {} \;
 
 # weekly-review.sh --data on a config dir whose repos.txt lists no repo, then one product repo and fix subjects
