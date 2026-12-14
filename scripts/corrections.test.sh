@@ -12,6 +12,13 @@ cat > "$T/p/s.jsonl" <<'EOF'
 {"type":"user","origin":{"kind":"task-notification"},"message":{"content":"stop notice"}}
 {"type":"user","origin":{"kind":"human"},"message":{"content":"see <pasted_content id=a>don't</pasted_content>"}}
 {"type":"user","message":{"content":[{"type":"tool_result","is_error":true,"content":"PreToolUse:Bash hook error: [x]: Blocked by guard hook: a heredoc fed to python. Write it."}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"Rebuilding the index."},{"type":"tool_use","name":"Bash","input":{"command":"npm run reindex --all"}}]}}
+{"type":"user","uuid":"u1","timestamp":"2026-12-14T10:00:00Z","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}
+{"type":"user","uuid":"u1","timestamp":"2026-12-14T10:00:00Z","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}
+{"type":"user","origin":{"kind":"human"},"message":{"content":"only the changed files"}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"Here is a long plan."}]}}
+{"type":"user","uuid":"u2","timestamp":"2026-12-14T10:05:00Z","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}
+{"type":"user","uuid":"u3","entrypoint":"sdk-cli","message":{"content":[{"type":"text","text":"[Request interrupted by user]"}]}}
 EOF
 echo '{"type":"user","origin":{"kind":"human"},"message":{"content":"wrong again"}}' > "$T/ab-fixture-x/s.jsonl"
 printf -- '---\nname: m\n---\n\nRun tests before a push.\n\n**Why:** pushed without tests\n' > "$T/p/memory/m.md"
@@ -30,5 +37,9 @@ hasnt 'wrong again'
 has '1	guard hook: a heredoc fed to python'
 has 'm.md	**Why:** pushed without tests'
 hasnt 'MEMORY.md'
+has '2026-12-14	p	tool	Bash npm run reindex --all	NEXT: only the changed files'
+has '2026-12-14	p	turn	...Here is a long plan.	NEXT: '
+[ "$(grep -c '	tool	Bash npm run reindex' <<< "$OUT")" = 1 ] || { echo "FAIL: a copied interrupt row counts once"; fail=1; }
+[ "$(grep -c '	turn	' <<< "$OUT")" = 1 ] || { echo "FAIL: a headless interrupt is not the user's"; fail=1; }
 [ "$fail" = 0 ] && echo "corrections: all cases pass"
 exit "$fail"
