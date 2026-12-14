@@ -188,6 +188,55 @@ out=$(STUB_NOOP=1 isk v6); rc=$?
   || { echo "FAIL install-skills.sh reported a skill the installer did not install: rc $rc / $out"; FAIL=1; }
 find "$SK" -type f -delete; find "$SK" -depth -type d -exec rmdir {} \;
 
+# impeccable: the pinned bundle and engine arrive in ranges, are checked, and reach the installer and the launcher's
+# path; a bundle that fails its check falls back to the plain installer, an engine that fails is left out
+IT=$(mktemp -d); mkdir -p "$IT/bin" "$IT/files"
+sum() { { sha256sum "$1" || shasum -a 256 "$1"; } 2>/dev/null | awk '{print $1}'; }
+# a stub curl serving $STUB_FILES/<url basename>: content-length for -I, the bytes of -r a-b into -o
+cat > "$IT/bin/curl" <<'SH'
+#!/usr/bin/env bash
+h=0 r="" o="" u=""
+while [ $# -gt 0 ]; do case "$1" in -[a-zA-Z]*I*) h=1 ;; -r) r=$2; shift ;; -o) o=$2; shift ;; --connect-timeout|-m) shift ;; *://*) u=$1 ;; esac; shift; done
+f="$STUB_FILES/${u##*/}"; [ -f "$f" ] || exit 22; n=$(wc -c < "$f" | tr -d ' ')
+[ "$h" = 0 ] || { printf 'HTTP/1.1 200 OK\r\ncontent-length: %s\r\n\r\n' "$n"; exit 0; }
+s=${r%-*} e=${r#*-}; [ "$e" -lt "$n" ] || e=$((n - 1))
+tail -c +$((s + 1)) "$f" | head -c $((e - s + 1)) > "$o"
+SH
+# a stub npx: like impeccable's installer it replaces the skill dir; it uses the bundle it is handed (or "plain")
+cat > "$IT/bin/npx" <<'SH'
+#!/usr/bin/env bash
+d="$SKILLS_DIR/impeccable"; [ -n "${STUB_KEEP:-}" ] && [ -f "$d/SKILL.md" ] && exit 0  # "already up to date"
+rm -rf "$d"; mkdir -p "$d/scripts"
+if [ -n "${IMPECCABLE_BUNDLE_PATH:-}" ]; then cmp -s "$IMPECCABLE_BUNDLE_PATH" "$STUB_FILES/universal.zip" || exit 1; echo bundle > "$d/SKILL.md"
+else echo plain > "$d/SKILL.md"; fi
+echo 9.9.9 > "$d/scripts/VERSION"; printf '9.9.9 impeccable-linux-x64 %s\r\n' "$STUB_ENGINE_SUM" > "$d/scripts/engine-checksums.txt"
+[ -z "${IMPECCABLE_DOWNLOAD_BASE:-}" ] || echo "Could not download the impeccable engine v9.9.9 for linux-x64"
+SH
+printf '#!/usr/bin/env bash\n[ "$1" = -m ] && echo x86_64 || echo Linux\n' > "$IT/bin/uname"
+chmod +x "$IT/bin/curl" "$IT/bin/npx" "$IT/bin/uname"
+head -c 70000 /dev/urandom > "$IT/files/universal.zip"
+{ printf '#!/bin/sh\necho impeccable-engine 9.9.9\nexit 0\n'; head -c 50000 /dev/urandom; } > "$IT/files/impeccable-linux-x64"
+sed "s/IMP_SUM=[0-9a-f]\{64\}/IMP_SUM=$(sum "$IT/files/universal.zip")/" "$DIR/../scripts/install-skills.sh" > "$IT/isk.sh"
+imp() { [ -n "${3:-}" ] || rm -rf "$IT/skills"; STUB_FILES="$IT/files" STUB_ENGINE_SUM="$1" SKILLS_DIR="$IT/skills" PATH="$IT/bin:$PATH" bash "$2" --select impeccable ${3:+"$3"} 2>&1; }
+E="$IT/skills/impeccable/scripts/bin/linux-x64/impeccable"
+out=$(imp "$(sum "$IT/files/impeccable-linux-x64")" "$IT/isk.sh"); rc=$?
+{ [ "$rc" -eq 0 ] && [ "$(cat "$IT/skills/impeccable/SKILL.md")" = bundle ] && cmp -s "$E" "$IT/files/impeccable-linux-x64" \
+  && [ "$("$E" engine-probe)" = "impeccable-engine 9.9.9" ] && printf '%s' "$out" | grep -q '^installed impeccable' \
+  && ! printf '%s' "$out" | grep -qE 'Could not download|failed'; } || { echo "FAIL install-skills.sh impeccable fast path: rc $rc / $out"; FAIL=1; }
+# an update the installer finds up to date keeps the engine in place without fetching it again (nothing to fetch here)
+mv "$IT/files/impeccable-linux-x64" "$IT/engine"
+out=$(STUB_KEEP=1 imp "$(sum "$IT/engine")" "$IT/isk.sh" --update); rc=$?
+{ [ "$rc" -eq 0 ] && cmp -s "$E" "$IT/engine" && ! printf '%s' "$out" | grep -q 'engine downloads'; } \
+  || { echo "FAIL install-skills.sh impeccable update fetched an engine already in place: rc $rc / $out"; FAIL=1; }
+mv "$IT/engine" "$IT/files/impeccable-linux-x64"
+out=$(imp "$(sum "$IT/files/impeccable-linux-x64")" "$DIR/../scripts/install-skills.sh"); rc=$?
+{ [ "$rc" -eq 0 ] && [ "$(cat "$IT/skills/impeccable/SKILL.md")" = plain ] && printf '%s' "$out" | grep -q 'fast download failed'; } \
+  || { echo "FAIL install-skills.sh impeccable with a bundle that fails its checksum: rc $rc / $out"; FAIL=1; }
+out=$(imp 0000 "$IT/isk.sh"); rc=$?
+{ [ "$rc" -eq 0 ] && [ ! -e "$E" ] && printf '%s' "$out" | grep -q 'engine downloads the first time it runs'; } \
+  || { echo "FAIL install-skills.sh impeccable placed an engine that fails its checksum: rc $rc / $out"; FAIL=1; }
+rm -rf "$IT"
+
 # weekly-review.sh --data on a config dir whose repos.txt lists no repo, then one product repo and fix subjects
 WR=$(mktemp -d); mkdir -p "$WR/hooks" "$WR/scripts" "$WR/skills/s" "$WR/local" "$WR/projects/C--my-repo-app" "$WR/my_fix_repo"
 cp "$DIR/../scripts/weekly-review.sh" "$DIR/../scripts/corrections.py" "$WR/scripts/"; printf '{"enabledPlugins":{}}' > "$WR/settings.json"; printf '{}' > "$WR/.claude.json"

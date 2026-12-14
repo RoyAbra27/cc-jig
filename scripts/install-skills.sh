@@ -22,9 +22,60 @@ OLD_NODE=""
 node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 20) ? 0 : 1)' 2>/dev/null ||
   OLD_NODE=$(node --version 2>/dev/null || echo "not installed")
 
+# impeccable's installer downloads its newest release from GitHub whatever the CLI's version, and GitHub serves
+# release files at about 200 KB/s per connection: its 46 MB took ~220 s. imp_install fetches the files this pin
+# shipped with in 16 ranges at once, checks them and hands them over; if that fails, the plain installer runs.
+# Bump the version below and IMP_SUM (GitHub's sha256 of skill-v<version>/universal.zip) together.
+imp='npx -y impeccable@4.8.2 install --providers=claude --scope=global'
+IMP=${imp#*impeccable@} IMP_SUM=2d91255946127a5862cea0811c269b0943984840de76b90d32e4c2c5293c103a
+IMP=${IMP%% *} IMP_REL=https://github.com/pbakaus/impeccable/releases/download
+sha256() { { sha256sum "$1" || shasum -a 256 "$1"; } 2>/dev/null | awk '{print $1}'; }
+# fetch <url> <file>: 16 ranges as background jobs (macOS 11's curl has no --parallel)
+fetch() {
+  local size chunk i=0 bad=0 pids=()
+  size=$(curl -fsIL --connect-timeout 20 "$1" | tr -d '\r' | awk 'tolower($1) == "content-length:" {n = $2} END {print n + 0}')
+  [ "$size" -gt 0 ] || return 1
+  chunk=$(( (size + 15) / 16 ))
+  while [ $((i * chunk)) -lt "$size" ]; do
+    curl -fsL --connect-timeout 20 -m 600 -r "$((i * chunk))-$(( (i + 1) * chunk - 1 ))" -o "$2.$i" "$1" & pids+=($!)
+    i=$((i + 1))
+  done
+  for i in "${pids[@]}"; do wait "$i" || bad=1; done
+  [ "$bad" = 0 ] || return 1
+  i=0; while [ -f "$2.$i" ]; do cat "$2.$i" && rm "$2.$i"; i=$((i + 1)); done > "$2"
+}
+imp_install() {
+  local tmp zip rc=1
+  tmp=$(mktemp -d) || tmp=""
+  if [ -n "$tmp" ] && fetch "$IMP_REL/skill-v$IMP/universal.zip" "$tmp/u.zip" && [ "$(sha256 "$tmp/u.zip")" = "$IMP_SUM" ]; then
+    zip=$tmp/u.zip; command -v cygpath >/dev/null && zip=$(cygpath -w "$zip")
+    # an unparsable engine URL makes the installer skip its own slow engine download at once; imp_engine follows
+    IMPECCABLE_BUNDLE_PATH=$zip IMPECCABLE_DOWNLOAD_BASE=file://localhost $imp 2>&1 | grep -v '^Could not download the impeccable engine'
+    rc=${PIPESTATUS[0]}
+    [ "$rc" != 0 ] || imp_engine "$tmp"
+  fi
+  if [ "$rc" != 0 ]; then echo "          impeccable: the fast download failed; its own installer takes a few minutes"; $imp; rc=$?; fi
+  [ -z "$tmp" ] || rm -rf "$tmp"
+  return "$rc"
+}
+# imp_engine <tmp dir>: the engine the installed skill pins, checked against its engine-checksums.txt and put where
+# its launcher looks first. Without it the launcher downloads it on first use.
+imp_engine() {
+  local d="$SKILLS_DIR/impeccable/scripts" os=unknown arch=unknown x="" v want e
+  case "$(uname -s)" in Darwin) os=darwin ;; Linux) os=linux ;; MINGW*|MSYS*|CYGWIN*) os=windows x=.exe ;; esac
+  case "$(uname -m)" in arm64|aarch64) arch=arm64 ;; x86_64|amd64) arch=x64 ;; esac
+  v=$(tr -d '[:space:]' < "$d/VERSION" 2>/dev/null)
+  want=$(tr -d '\r' < "$d/engine-checksums.txt" 2>/dev/null | awk -v v="$v" -v a="impeccable-$os-$arch$x" '$1 == v && $2 == a {print $3}')
+  e="$d/bin/$os-$arch/impeccable$x"
+  [ -n "$want" ] && [ "$(sha256 "$e")" = "$want" ] && return 0  # an update the installer found up to date
+  if [ -n "$want" ] && fetch "$IMP_REL/engine-v$v/impeccable-$os-$arch$x" "$1/e" && [ "$(sha256 "$1/e")" = "$want" ] &&
+    mkdir -p "${e%/*}" && mv "$1/e" "$e" && chmod +x "$e"; then :
+  else echo "          impeccable: its engine downloads the first time it runs"; fi
+}
+
 CATALOG=(
   "archify|diagrams and one-page explainers|$sk https://github.com/tt-a1i/archify --skill archify ${T[*]}"
-  "impeccable|frontend design, critique and polish (+ 4 agents, design hook)|npx -y impeccable@4.8.2 install --providers=claude --scope=global"
+  "impeccable|frontend design, critique and polish (+ 4 agents, design hook)|imp_install"
   "unslop|turn AI-looking UI into a designed interface|$sk heydamir/unslop --skill unslop ${T[*]}"
   "security-audit|Cloudflare's security review workflow|$sk cloudflare/security-audit-skill --skill security-audit ${T[*]}"
   "codebase-design|deep-module design vocabulary (mattpocock)|$sk mattpocock/skills --skill codebase-design ${T[*]}"
