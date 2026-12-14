@@ -53,9 +53,13 @@ find "$LS" -type f -delete; find "$LS" -depth -type d -exec rmdir {} \;
 hook 0 session-context.sh '{"hook_event_name":"SessionStart","source":"startup"}'
 
 # settings.json: repo hooks run through bash (file mode is irrelevant), and every repo hook
-# command plus the status line starts on this OS (not 126/127) when run verbatim
-S="$DIR/../settings.json"
+# command plus the status line starts on this OS (not 126/127) when run verbatim.
+# settings.json as cc-jig ships it: update.sh runs this on users' machines, where the working file also
+# holds their own hooks, which these checks must neither judge nor run
 CLT=$(mktemp -d)
+S="$CLT/settings.json"
+git -C "$DIR/.." show '@{u}:settings.json' > "$S" 2>/dev/null || git -C "$DIR/.." show HEAD:settings.json > "$S" 2>/dev/null \
+  || cp "$DIR/../settings.json" "$S"
 export CL_STATE="$CLT/state" CL_LOG="$CLT/log.jsonl" CL_DURATIONS="$CLT/dur"
 while IFS= read -r cmd; do
   case "$cmd" in *skills/impeccable*) continue ;; esac
