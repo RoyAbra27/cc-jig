@@ -6,7 +6,7 @@ A repeated correction moves from chat to a `CLAUDE.md` rule to a hook that block
 
 ## Install
 
-Needs Claude Code 2.1.324+. Already use Claude Code? Back up first: `mv ~/.claude ~/.claude.bak`.
+Needs Claude Code 2.1.341+. Already use Claude Code? Back up first: `mv ~/.claude ~/.claude.bak`.
 
 ```bash
 mkdir -p ~/.claude && git -C ~/.claude init -b main && { git -C ~/.claude remote add origin https://github.com/RoyAbra27/cc-jig 2>/dev/null || git -C ~/.claude remote set-url origin https://github.com/RoyAbra27/cc-jig; } && git -C ~/.claude pull origin main && git -C ~/.claude branch -u origin/main
@@ -34,11 +34,12 @@ Install the Claude Code config from https://github.com/RoyAbra27/cc-jig into ~/.
 
 | Part | What it does |
 |---|---|
-| Hooks | `guard.sh` blocks destructive commands, secret leaks and risky edits; `plan-redteam-gate.sh` makes plans survive an attack; `costly_loop.py` stops blind retry loops; `lint-on-save.sh` runs your project's linters; `compaction.py` keeps a handoff file that survives compaction |
+| Hooks | `guard.sh` blocks destructive commands, secret leaks and risky edits; `plan-redteam-gate.sh` makes plans survive an attack; `costly_loop.py` stops blind retry loops; `lint-on-save.sh` runs your project's linters; `compaction.py` keeps a handoff file that survives compaction; `no-questions.sh` turns question dialogs off until you say "you can ask" or "grill"; `session-context.sh` loads the skill router and the repo's working state at session start |
 | Skills | `plan-redteam`, `consult`, `debugging-protocol`, `branch-audit`, `buy-vs-build`, `testing-workflow` and more; `hooks/skill-router.md` says when each fires |
 | Agents | `builder`, `explore-cheap`, research, critic and consult agents |
 | Commands | `/save-session`, `/resume-session`, `/reflect` |
 | Mods | `/ready`, `/shot`, `/ratchet`, `proof` |
+| Scripts | `weekly-review.sh` and `corrections.py` read your transcripts for corrections, Esc stops and guard blocks, so you know which rule or hook to add next |
 | Status line | ccline, silent if not installed |
 
 ## Make it yours
@@ -56,7 +57,7 @@ Delete `~/.claude` and restore your backup. Outside it, bootstrap added the npm 
 
 ## Contributing
 
-Issues and small PRs welcome. Run the hook tests in `hooks/*.test.sh` with `HOME` pointed at a throwaway folder.
+Issues and small PRs welcome. Run the hook tests in `hooks/*.test.sh` with `HOME` pointed at a throwaway folder. Changing a guard rule? `python scripts/guard-replay.py <old guard.sh>` replays the commands from your own transcripts through both versions and lists every verdict that changed.
 
 ## Credits
 
@@ -72,7 +73,7 @@ Third-party skills are installed from upstream by `scripts/install-skills.sh`, n
 | android-material3-design-system, android-viewsystem-foundations | [krutikJain/android-agent-skills](https://github.com/krutikJain/android-agent-skills) | MIT |
 | brainstorming, writing-plans, subagent-driven-development | [obra/superpowers](https://github.com/obra/superpowers) | MIT |
 
-Plugins: [ponytail](https://github.com/DietrichGebert/ponytail), [claude-hud](https://github.com/jarrodwatts/claude-hud), [hyperframes](https://github.com/heygen-com/hyperframes) and the official Claude plugins. The git guardrails in `guard.sh` are adapted from mattpocock/skills.
+Plugins: [ponytail](https://github.com/DietrichGebert/ponytail), [hyperframes](https://github.com/heygen-com/hyperframes), [merman](https://github.com/iamrohithrnair/merman), [agent-standup](https://github.com/Atoll92/agent-standup), [claude-code-mods](https://github.com/modmyclaude/claude-code-mods) and the official Claude plugins. The git guardrails in `guard.sh` are adapted from mattpocock/skills.
 
 ## License
 
