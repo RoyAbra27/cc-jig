@@ -2,7 +2,7 @@
 # Run: bash ~/.claude/scripts/sync-plugins.test.sh
 # sync-plugins.sh against a stand-in claude: marketplaces added by one print-mode start, enabled plugins
 # installed or updated, disabled ones left alone, a plugin from a marketplace that is not added skipped,
-# failures reported with exit 1, and a dry run that changes nothing.
+# failures reported with exit 1 (git's stderr after the JSON line is not one), and a dry run that changes nothing.
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMP=$(mktemp -d)
 FAIL=0
@@ -25,6 +25,8 @@ case "$*" in
   "plugin list --json") cat "$ST/installed" ;;
   "plugin install "*|"plugin update "*)
     if grep -qxF "$3" "$ST/fail" 2>/dev/null; then echo "progress line"; echo '{"outcome":"error","message":"boom"}'
+    elif grep -qxF "$3" "$ST/crash" 2>/dev/null; then echo "fatal: no JSON at all" >&2
+    elif grep -qxF "$3" "$ST/noisy" 2>/dev/null; then echo '{"outcome":"ok"}'; printf 'Please make sure you have the correct access rights\r\nand the repository exists.\r\n' >&2
     elif [ "$2" = update ]; then grep -qxF "$3" "$ST/updated" 2>/dev/null && echo '{"outcome":"ok","updateOutcome":"updated"}' || echo '{"outcome":"ok","updateOutcome":"up_to_date"}'
     else echo '{"outcome":"ok"}'; fi ;;
   *"-p /usage"*) [ -f "$ST/adds" ] && cp "$ST/adds" "$ST/markets" ;;
@@ -67,6 +69,14 @@ echo '[]' > "$ST/installed"; echo one@mk-a > "$ST/fail"
 run
 [ "$RC" = 1 ] && printf '%s\n' "$OUT" | grep -q '^failed    one@mk-a: boom' && printf '%s\n' "$OUT" | grep -qx 'installed two@mk-b' || fail "failed install: rc $RC: $OUT"
 rm -f "$ST/fail"
+
+# 5b. git's stderr after the JSON line (a failed SSH try before HTTPS) is not a failure;
+# a crash with no JSON reports its last line
+echo two@mk-b > "$ST/noisy"; echo one@mk-a > "$ST/crash"
+run
+[ "$RC" = 1 ] && printf '%s\n' "$OUT" | grep -qx 'installed two@mk-b' || fail "stderr after JSON: rc $RC: $OUT"
+printf '%s\n' "$OUT" | grep -qx 'failed    one@mk-a: fatal: no JSON at all' || fail "crash without JSON: $OUT"
+rm -f "$ST/noisy" "$ST/crash"
 
 # 6. a marketplace the print-mode start could not add: reported, exit 1
 echo '[{"name":"mk-a"}]' > "$ST/markets"

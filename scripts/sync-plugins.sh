@@ -47,15 +47,18 @@ for id in $(jq -r '.enabledPlugins // {} | to_entries[] | select(.value == true)
     verb=install
   fi
   if [ "$DRY" = 1 ]; then echo "would run: claude plugin $verb $id --scope user"; continue; fi
-  out=$(claude plugin "$verb" "$id" --scope user --json </dev/null 2>&1 | tail -1)
-  if [ "$(printf '%s' "$out" | jq -r '.outcome // empty' 2>/dev/null)" = ok ]; then
-    case "$(printf '%s' "$out" | jq -r '.updateOutcome // empty')" in
+  out=$(claude plugin "$verb" "$id" --scope user --json </dev/null 2>&1 | tr -d '\r')
+  # git's own stderr (a failed SSH try before HTTPS) can land after the JSON line, so take the last JSON line
+  res=$(printf '%s\n' "$out" | grep '^{' | tail -1)
+  if [ "$(printf '%s' "$res" | jq -r '.outcome // empty' 2>/dev/null)" = ok ]; then
+    case "$(printf '%s' "$res" | jq -r '.updateOutcome // empty')" in
       up_to_date) echo "ok        $id" ;;
       "") echo "installed $id" ;;
       *) echo "updated   $id" ;;
     esac
   else
-    echo "failed    $id: $(printf '%s' "$out" | jq -r '.message // .error // empty' 2>/dev/null || printf '%s' "$out")" >&2; failed+=("$id")
+    msg=$(printf '%s' "$res" | jq -r '.message // .error // empty' 2>/dev/null)
+    echo "failed    $id: ${msg:-$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -1)}" >&2; failed+=("$id")
   fi
 done
 [ ${#failed[@]} -eq 0 ] || { echo "failed: ${failed[*]} (retry: bash \"$REPO/scripts/sync-plugins.sh\")" >&2; exit 1; }
