@@ -159,12 +159,14 @@ install_pkgs() {
       done ;;
     linux)
       need=()
-      for pair in git:git jq:jq node:nodejs npm:npm python3:python3 curl:curl; do command -v "${pair%%:*}" >/dev/null || need+=("${pair#*:}"); done
-      if [ ${#need[@]} -eq 0 ]; then echo "ok        git jq node npm python3 curl"
+      # ssh: Claude Code's plugin update clones GitHub plugins over SSH and tries HTTPS only when an ssh
+      # client exists (2.1.346); minimal images ship git without one
+      for pair in git:git jq:jq node:nodejs npm:npm python3:python3 curl:curl ssh:openssh-client; do command -v "${pair%%:*}" >/dev/null || need+=("${pair#*:}"); done
+      if [ ${#need[@]} -eq 0 ]; then echo "ok        git jq node npm python3 curl ssh"
       elif command -v apt-get >/dev/null; then
         { run $SUDO apt-get update && run $SUDO apt-get install -y "${need[@]}"; } || missing+=("apt-get ${need[*]}")
       elif command -v dnf >/dev/null; then
-        run $SUDO dnf install -y "${need[@]}" || missing+=("dnf ${need[*]}")
+        run $SUDO dnf install -y "${need[@]/#openssh-client/openssh-clients}" || missing+=("dnf ${need[*]}")
       else
         echo "No apt-get or dnf found: install ${need[*]} yourself."; missing+=("${need[@]}")
       fi
