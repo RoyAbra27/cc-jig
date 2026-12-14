@@ -8,6 +8,7 @@ import json, os, re, subprocess, sys
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROUTER_MAX = 5600  # bytes; skill-router.md is injected at every session start
+DESC_MAX = 12000  # bytes; our skill and agent descriptions are listed on every request (third-party ones not counted)
 TOOLS = {"agent-browser", "claude-in-chrome", "close", "ponytail-review"}  # bare router names that are not skills here
 fails = []
 
@@ -39,6 +40,7 @@ def exists(*parts):
 third = set(re.findall(r"^/skills/([a-z0-9-]+)/$", read(".gitignore"), re.M)) - {"synced"}
 skills_dir = os.path.join(R, "skills")
 own_skills = set()
+listing = 0
 for name in sorted(os.listdir(skills_dir)) if os.path.isdir(skills_dir) else []:
     if name in third or name == "synced" or name.endswith("-workspace") or not exists("skills", name, "SKILL.md"):
         continue
@@ -49,6 +51,7 @@ for name in sorted(os.listdir(skills_dir)) if os.path.isdir(skills_dir) else []:
         fails.append(f"skills/{name}: frontmatter name is not the folder name")
     if not fm.get("description"):
         fails.append(f"skills/{name}: no description")
+    listing += len(fm.get("description", "").encode("utf-8"))
     try:
         json.loads(read("skills", name, "evals", "evals.json"))
     except (OSError, ValueError):
@@ -70,6 +73,9 @@ for file in sorted(os.listdir(agents_dir)) if os.path.isdir(agents_dir) else []:
         fails.append(f"agents/{file}: frontmatter name is not the file name")
     if not fm.get("description"):
         fails.append(f"agents/{file}: no description")
+    listing += len(fm.get("description", "").encode("utf-8"))
+if listing > DESC_MAX:
+    fails.append(f"skill and agent descriptions are {listing} bytes, over {DESC_MAX}: they are listed on every request, so trim one before adding one")
 
 # Router: every bare name it tells Claude to reach for exists. Plugin skills (name:skill) and slash commands
 # are not checked. One direction only: whether a skill needs a row is a judgment the weekly review covers.
