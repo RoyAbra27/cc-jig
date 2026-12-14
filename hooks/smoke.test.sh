@@ -147,12 +147,12 @@ out=$(SKILLS_DIR="$(mktemp -d)" bash "$DIR/../scripts/install-skills.sh" --selec
 
 # weekly-review.sh --data on a config dir whose repos.txt lists no repo, then one product repo and fix subjects
 WR=$(mktemp -d); mkdir -p "$WR/hooks" "$WR/scripts" "$WR/skills/s" "$WR/local" "$WR/projects/C--my-repo-app" "$WR/my_fix_repo"
-cp "$DIR/../scripts/weekly-review.sh" "$WR/scripts/"; printf '{"enabledPlugins":{}}' > "$WR/settings.json"; printf '{}' > "$WR/.claude.json"
+cp "$DIR/../scripts/weekly-review.sh" "$DIR/../scripts/corrections.py" "$WR/scripts/"; printf '{"enabledPlugins":{}}' > "$WR/settings.json"; printf '{}' > "$WR/.claude.json"
 : > "$WR/CLAUDE.md"; : > "$WR/hooks/skill-router.md"; : > "$WR/scripts/trials.tsv"; printf '{}\n' > "$WR/projects/C--my-repo-app/s.jsonl"
 printf '# nothing yet\n' > "$WR/local/repos.txt"
 wr() { HOME="$WR" CLAUDE_CONFIG_DIR="$WR" bash "$WR/scripts/weekly-review.sh" --data 2>&1; }
 out=$(wr); rc=$?
-{ [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'Where the work went'; } || { echo "FAIL weekly-review.sh with a comments-only repos.txt (exit $rc): $out"; FAIL=1; }
+{ [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -q 'Where the work went' && printf '%s' "$out" | grep -q 'got wrong: raw signals (1 sessions'; } || { echo "FAIL weekly-review.sh with a comments-only repos.txt (exit $rc): $out"; FAIL=1; }
 git init -q "$WR/my_fix_repo" && git -C "$WR/my_fix_repo" config user.email a@example.com && git -C "$WR/my_fix_repo" config user.name a
 for m in "feat: a" "Fix: b" "fixture: c"; do git -C "$WR/my_fix_repo" commit -q --allow-empty -m "$m" -m "fix: body line"; done
 printf '%s\nC:\\my_repo\n' "$WR/my_fix_repo" > "$WR/local/repos.txt"

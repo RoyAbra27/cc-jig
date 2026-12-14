@@ -47,7 +47,7 @@ context() {
   fi
 
   if [ -n "$REVIEW_DUE" ]; then
-    echo "- Weekly setup review is due ($REVIEW_WEEK). Raise it in your first reply, before new work: (1) summarize the newest $CFG/reviews/setup-review-*.md (written by $CFG/scripts/weekly-review.sh; if none is from this week, tell the user to run that script, do not start it yourself) and apply only the disables the user approves; (2) run /doctor; (3) ask for the list of things Claude got wrong this week; (4) memory prune pass on the current project's memory dir: propose merges, stale facts and duplicates of CLAUDE.md, apply only what the user approves$TRIAL_STEP. When done: touch $CFG/.setup-review-$REVIEW_WEEK-done"
+    echo "- Weekly setup review is due ($REVIEW_WEEK). Raise it in your first reply, before new work: (1) summarize the newest $CFG/reviews/setup-review-*.md (written by $CFG/scripts/weekly-review.sh; if none is from this week, tell the user to run that script, do not start it yourself) and apply only the disables the user approves; (2) run /doctor; (3) present the review's What Claude got wrong list (the user does not keep one) and let the user strike or add items, then propose a Ratchet conversion for its top heading; (4) memory prune pass on the current project's memory dir: propose merges, stale facts and duplicates of CLAUDE.md, apply only what the user approves$TRIAL_STEP. When done: touch $CFG/.setup-review-$REVIEW_WEEK-done"
   fi
 
   # Added 2026-09-02: skill/agent router, injected every session start (incl. compact) the

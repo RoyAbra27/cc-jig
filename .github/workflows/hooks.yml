@@ -68,3 +68,4 @@ jobs:
           bash hooks/compaction.test.sh
           bash hooks/update.test.sh
           bash hooks/no-questions.test.sh
+          bash scripts/corrections.test.sh

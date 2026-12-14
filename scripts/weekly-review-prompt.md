@@ -11,4 +11,6 @@ Output Markdown only, no preamble, in this order:
 
 6. `## Product focus` - the fix share per repo and the product share (Where the work went) from stdin. Say whether the product share rose or fell against the previous file in reviews/ when one exists, and recommend no new tooling work in a week where it fell.
 
-Keep it under 70 lines. State numbers from stdin as given; mark anything you inferred as (inferred).
+7. `## What Claude got wrong` - the user does not keep this list, so build it from the stdin raw signals. One numbered item per mistake, merging signals about the same event: date, project, what Claude did wrong and what the user wanted, in one line each, then the CLAUDE.md heading it falls under and what already covers it (a memory file, a hook, or `none`). Drop turns that are answers or requests rather than corrections, and memories whose Why describes an event before the window. Then one line for the hook blocks: the total and the top three reasons with counts. End with the heading that has the most items, and say whether it is the same heading the Ratchet counts flag.
+
+Keep sections 1-6 under 70 lines. State numbers from stdin as given; mark anything you inferred as (inferred).

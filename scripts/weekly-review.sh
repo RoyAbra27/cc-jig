@@ -49,6 +49,9 @@ data() {
   done
   if [ -f "$HOME/.claude-mods-data/ratchet.json" ]; then echo; echo "## Ratchet corrections per CLAUDE.md heading"; cat "$HOME/.claude-mods-data/ratchet.json"; fi
   echo
+  PY=$(command -v python || command -v python3 || true)
+  if [ -n "$PY" ]; then "$PY" -I scripts/corrections.py 7 "$CFG/projects"; else echo "## What Claude got wrong: no python found, nothing harvested"; fi
+  echo
   echo "## Fix share per repo (60 days, merges excluded)"
   REPOS="$CFG/local/repos.txt"
   if [ -f "$REPOS" ]; then
