@@ -1,11 +1,15 @@
 import { expect, test } from 'claude-code/testing'
-import { CHECK, CODE, PUSH, SCRATCH, checkOf, line, piped } from './register'
+import { CHECK, CODE, CONTRACT, PUSH, SCRATCH, checkOf, line, masked } from './register'
 
 test('the shown command starts at the check, and scratch files are not edits', async () => {
   expect(checkOf('cd /work/proj && npm run verify:core')).toBe('npm run verify:core')
   expect(checkOf('git status')).toBeUndefined()
   expect(checkOf('claude plugin test "$D" 2>&1 | tail -3; claude plugin validate x')).toBe('claude plugin test "$D"')
   expect(checkOf('npm test && git commit -m x')).toBe('npm test')
+  // A `# fg` marker or a comment may come first; a `\`-continued check is one line.
+  expect(checkOf('# fg\nnpm test')).toBe('npm test')
+  expect(checkOf('\r\n  # note\r\n\r\nnpm test && git log')).toBe('npm test')
+  expect(checkOf('npm test \\\n  --runInBand')).toBe('npm test --runInBand')
   expect(SCRATCH.test('D:\\work\\Temp\\claude\\x\\scratchpad\\a.py')).toBe(true)
   expect(SCRATCH.test('D:\\work\\app\\src\\a.ts')).toBe(false)
 })
@@ -40,7 +44,7 @@ function setup(on: (...a: never[]) => unknown, bash: { isError: boolean }) {
   o('clock.now', () => ({ value: clock }))
   o('turn.complete', (_, e: never) => e)
   o('turn.start', (_, e: never) => e)
-  o('tool.call', (_, e: never) => ((e as { tool: string }).tool === 'Bash' ? { result: { isError: bash.isError }, isError: bash.isError } : { result: {} }))
+  o('tool.run', (_, e: never) => ((e as { tool: string }).tool === 'Bash' ? { result: { isError: bash.isError }, isError: bash.isError } : { result: {} }))
 }
 const done = (extra = {}) => ({ text: 'x', answer: 'done', reason: 'answer', durationMs: 1_000_000, turnId: 't', ...extra }) as never
 const edit = (f: string) => ({ tool: 'Edit', file_path: f }) as never
@@ -80,16 +84,44 @@ test('a test started in the background is not a pass', async ($, on) => {
   expect(r.text).toBe('⚠ untested: code changed and no test has run this session')
 })
 
-test('a check that feeds a pipe is told apart from one that does not', async () => {
-  for (const c of ['npm test | tail -3', 'npm test 2>&1 | tee out.log', 'cd app && npx vitest run | grep -c fail', 'npm test |& tail -3'])
-    expect(piped(c)).toBe(true)
-  for (const c of ['npm test', 'npx vitest run -t "a|b"', 'set -o pipefail; npm test | tail -3', 'npm test && git log --oneline | head -3', 'cat list.txt | head -1; npm test', 'git status | head'])
-    expect(piped(c)).toBe(false)
+test('a check whose exit status the call may not report is told apart from one it reports', async () => {
+  for (const c of ['npm test | tail -3', 'npm test 2>&1 | tee out.log', 'cd app && npx vitest run | grep -c fail', 'npm test |& tail -3',
+    'npm test \\\n  | tail -3', '# fg\nnpm test | tail -3', 'npm test; echo rc=$?', 'npm test 2>&1; echo "exit=$?"', 'npm test || true', 'npm test\necho done',
+    'npm test && git log; echo x'])
+    expect(masked(c)).toBe(true)
+  for (const c of ['npm test', 'npx vitest run -t "a|b"', 'set -o pipefail; npm test | tail -3', 'npm test && git log --oneline | head -3', 'cat list.txt | head -1; npm test', 'git status | head',
+    'npm test 2>&1', 'npm test\n# fg', '# fg\r\nnpm test\r\n', 'npm test \\\n  --runInBand'])
+    expect(masked(c)).toBe(false)
 })
 
 test('a piped test that exits 0 is not a pass', async ($, on) => {
   const r = await run($, on, [[10_000, () => $.tool.call(edit('src/a.ts'))], [20_000, () => $.tool.call(bash('npm test | tail -3'))]])
   expect(r.text).toBe('⚠ untested: code changed and no test has run this session')
+})
+
+test('a test whose status a later command replaced is not a pass, so the push is refused', async ($, on) => {
+  setup(on, { isError: false })
+  clock = 10_000
+  await $.tool.call(edit('src/a.ts'))
+  clock = 20_000
+  await $.tool.call(bash('npm test; echo rc=$?'))
+  await $.tool.call(bash('# fg\nnpm test \\\n  | tail -3'))
+  expect(await denyOf($.tool.call(bash('git push')))).toContain('no test has run')
+})
+
+test('a check a settings hook refused never ran, so it is not a failed test', async ($, on) => {
+  let bounce = false
+  setup(on, { isError: false })
+  // A test's hooks are registered before its first `$` call, so a flag turns the refusal on.
+  on('classic.PreToolUse', () => (bounce ? { deny: 'run it in the background' } : {}))
+  clock = 10_000
+  await $.tool.call(edit('src/a.ts'))
+  clock = 20_000
+  await $.tool.call(bash('npm test'))
+  bounce = true
+  clock = 30_000
+  expect(((await $.tool.call(bash('npm test'))) as { isError?: boolean }).isError).toBe(true)
+  expect(await denyOf($.tool.call(bash('git push')))).toBeUndefined()
 })
 
 test('failing test: test failed', async ($, on) => {
@@ -149,3 +181,24 @@ test('a push with no code edit, or after a passing test, goes through', async ($
   await $.tool.call(bash('npm test'))
   expect(await denyOf($.tool.call(bash('git push origin b')))).toBeUndefined()
 })
+
+// The done contract: what the model reads beside a prompt, by where the prompt came from.
+const sent = [
+  ['typed', { origin: { kind: 'composer' } }, true],
+  ['typed mid-turn', { origin: { kind: 'composer' }, turnId: 't' }, true],
+  ['from the phone', { origin: { kind: 'bridge' } }, true],
+  ['claude -p', { origin: { kind: 'sdk' } }, false],
+  ['a task notification', { origin: { kind: 'task-notification' } }, false],
+  ['another session', { origin: { kind: 'peer' } }, false],
+  ['a scheduled task', { origin: { kind: 'scheduled-trigger' } }, false],
+  ['a slash command', { origin: { kind: 'composer' }, command: { name: 'compact', args: '' } }, false],
+  ['a meta prompt', { origin: { kind: 'composer' }, isMeta: true }, false],
+] as const
+for (const [name, extra, gets] of sent)
+  test(`the contract on a prompt ${name}: ${gets ? 'attached once' : 'none'}, other context kept`, async ($, on) => {
+    let seen: readonly string[] | undefined
+    const o = on as unknown as (n: string, h: (_: unknown, e: { text: string; context?: readonly string[] }) => unknown) => void
+    o('prompt.submit', (_, e) => ((seen = e.context), { text: e.text, context: e.context }))
+    await ($ as any).prompt.submit({ text: 'fix the login bug', wait: false, context: ['other'], ...extra })
+    expect(seen).toEqual(gets ? ['other', CONTRACT] : ['other'])
+  })
