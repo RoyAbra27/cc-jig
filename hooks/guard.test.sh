@@ -329,6 +329,52 @@ check 0 'git commit --amend --no-edit'
 check 0 'git commit -m "$MSG"'
 check 0 'python -m pytest -q && git commit -m "test: cover x"'
 check 0 'echo "git commit -m wip"'
+# A heredoc message read with -F - or --file=-, and every commit in the command, not only the first
+check 2 $'git -C "$R" commit -q -F - <<\'MSG\'\nupdate stuff\n\nbody\nMSG'
+check 0 $'git -C "$R" commit -q -F - <<\'MSG\'\nfix(x): y\n\nbody\nMSG'
+check 2 $'git commit --file=- <<MSG\n\nadded things\nMSG'
+check 2 $'git commit -F-<<MSG\nadded things\nMSG'
+check 2 'git commit -m "fix: a" && git commit -m "wip"'
+check 0 'git commit -F msg.txt'
+check 0 $'echo "git commit -F - <<X"\necho done'
+check 2 $'git commit -qF - <<\'MSG\'\nadded x\nMSG'
+check 2 $'cat <<\'MSG\' | git commit -F -\nadded x\nMSG'
+# Quoted text is masked per line, so a commit inside a string is not read and an apostrophe stays on its line
+check 0 'echo "a; git commit -m wip"'
+check 0 'printf x && git commit -m "feat: a" && echo "b; git commit -m wip"'
+check 2 $'echo "don\'t"\ngit commit -m wip'
+# A heredoc no commit reads is skipped (a fixture written by cat), unless the command carries the Claude-Session
+# trailer: then a body with no commit is a message for -F <file>, and a body with one is a script, scanned
+TRL='Claude-''Session: https://claude.ai/code/session_x'
+check 0 $'cat > t.test.sh <<\'EOF\'\ngit -C "$P" commit -q --allow-empty -m init\nEOF'
+check 2 $'cat > m <<\'EOF\'\nadded x\n\n'"$TRL"$'\nEOF\ngit commit -F m'
+check 0 $'cat > m <<\'EOF\'\nfix: x\n\n'"$TRL"$'\nEOF\ngit commit -F m'
+check 2 $'cat > c.sh <<\'EOF\'\n#!/bin/bash\ngit commit -F - <<\'MSG\'\nadded x\n\n'"$TRL"$'\nMSG\nEOF'
+check 0 $'cat > c.sh <<\'EOF\'\n#!/bin/bash\ngit commit -F - <<\'MSG\'\nfix: x\n\n'"$TRL"$'\nMSG\nEOF'
+# A commit script Claude writes (.sh or .bash, scratchpad included) gets the same check. Without the trailer only a
+# heredoc a commit reads counts, so a test fixture's -m init stays writable
+wr() { jq -n --arg t "$1" --arg f "$2" --arg c "$3" '{tool_name: $t, tool_input: {file_path: $f, content: $c, old_string: "x", new_string: $c}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>/dev/null; echo $?; }
+SP='C:\Users\u\AppData\Local\Temp\claude\p\s\scratchpad'
+BADC=$'set -e\nR=C:/r\ngit -C "$R" commit -q -F - <<\'MSG\'\ninstall-skills --update: keep\n\nbody\nMSG\ngit -C "$R" log -1'
+GOODC=${BADC/install-skills --update/feat(skills)}
+BADF=$'set -e\nM=$(mktemp -d)\ncat > "$M/msg" <<\'EOF\'\nadded x\n\nbody\n\n'"$TRL"$'\nEOF\ngit -C "$R" commit -q -F "$M/msg"'
+GOODF=${BADF/added x/fix(x): y}
+VARF="TRAILER='$TRL'"$'\ncat > "$M/1" <<EOF\nfeat: one\n\n$TRAILER\nEOF\ncat > "$M/2" <<EOF\nupdate two\n\n$TRAILER\nEOF\nc "$M/1"; c "$M/2"'
+for c in "Write|$SP\\commit.sh|$BADC|2" "Write|$SP\\commit.sh|$GOODC|0" "Edit|/x/commit.bash|$BADC|2" "Write|/x/notes.md|$BADC|0" \
+  "Write|/x/fixture.test.sh|$(printf 'git -C "$P" commit -q --allow-empty -m init')|0" \
+  "Write|/x/c.sh|$(printf 'f() {\n  git commit -m "$(cat <<EOF\nwip\nEOF\n)"\n}')|2" \
+  "Write|/x/two.sh|$(printf 'git commit -F - <<A\nfix: a\nA\ngit commit -F - <<B\nadded b\nB')|2" \
+  "Write|$SP\\c2.sh|$BADF|2" "Write|$SP\\c2.sh|$GOODF|0" "Write|$SP\\c1.sh|$VARF|2" \
+  "Write|/x/m.sh|git commit -m \"update x\" -m \"$TRL\"|2" "Write|/x/m.test.sh|git commit -m \"update x\" -m b|0" \
+  "Write|/x/plain.sh|echo hi|0"; do
+  t=${c%%|*}; r=${c#*|}; f=${r%%|*}; r=${r#*|}; body=${r%|*}; want=${c##*|}
+  [ "$(wr "$t" "$f" "$body")" = "$want" ] || { echo "FAIL (want $want) $t $f: ${body:0:60}"; FAIL=1; }
+done
+# An Edit reads the trailer from the file on disk as well: it sits at the end, outside a new_string near the top
+TS=$(mktemp -d); printf '%s\n' "$GOODF" > "$TS/c.sh"; printf 'echo hi\n' > "$TS/plain.sh"
+[ "$(wr Edit "$TS/c.sh" 'git -C x commit -m "bad" -m b')" = 2 ] || { echo "FAIL Edit of a trailer script with a bad -m passes"; FAIL=1; }
+[ "$(wr Edit "$TS/plain.sh" 'git -C x commit -m "bad" -m b')" = 0 ] || { echo "FAIL Edit of a fixture script with -m is blocked"; FAIL=1; }
+find "$TS" -type f -delete; rmdir "$TS"
 
 # A check piped into tail/head/grep/tee in the same command as a commit
 check 2 'npm test | tail -3 && git commit -m "feat: x"'
@@ -385,6 +431,9 @@ edit() { jq -n --arg c "$2" '{tool_name: "Write", tool_input: {file_path: "/x/a.
 OPT=$(mktemp -d); mkdir -p "$OPT/hooks" "$OPT/local"
 cp "$GUARD" "$OPT/hooks/guard.sh"; echo 'STYLE_CHECKS=drop' > "$OPT/local/choices"
 [ "$(edit "$OPT/hooks/guard.sh" "a $ED b")" = 0 ] || { echo "FAIL STYLE_CHECKS=drop still blocks em-dashes"; FAIL=1; }
+for b in "$BADC" "$BADF"; do
+  [ "$(GUARD="$OPT/hooks/guard.sh" wr Write /x/c.sh "$b")" = 0 ] || { echo "FAIL STYLE_CHECKS=drop still checks commit scripts"; FAIL=1; }
+done
 GUARD="$OPT/hooks/guard.sh" bash -c '
   t() { jq -n --arg c "$2" "{tool_name: \"Bash\", tool_input: {command: \$c}}" | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>/dev/null; [ $? -eq "$1" ] || echo "FAIL STYLE_CHECKS=drop (want $1): $2"; }
   t 0 "git commit -m \"x

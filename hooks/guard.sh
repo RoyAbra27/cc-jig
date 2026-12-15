@@ -4,7 +4,8 @@
 # bypassPermissions. Keep patterns narrow; this is a firewall, not a linter.
 # Speed (2026-12-07): process start dominates on Windows, so the hot path starts one jq and nothing else:
 # every field comes out of a single jq call and the pattern checks are bash builtins (m/mi below).
-# Only the commit, CLAUDE.md-size and background-push paths still start processes (git, awk, wc, grep).
+# Only the commit (a Bash commit, or a shell script written with one), CLAUDE.md-size and background-push paths
+# still start processes (git, awk, wc, grep).
 command -v jq >/dev/null || { echo "Blocked by guard hook: jq is not installed, so the guard can't inspect tool calls. Install jq (winget install jqlang.jq / brew install jq / apt install jq)." >&2; exit 2; }
 # Added 2026-11-25 (audit M21): input jq can't read, or without a tool name, fails closed (OK stays unset).
 # @sh quotes every value, so eval only assigns; a non-object tool_input reads as empty fields.
@@ -28,6 +29,58 @@ mi() { local r; shopt -s nocasematch; m "$@"; r=$?; shopt -u nocasematch; return
 # bn PATH: basename into BN. bytes TEXT: byte count (not characters) into BYTES.
 bn() { BN=$1; while [[ $BN == ?*/ ]]; do BN=${BN%/}; done; BN=${BN##*/}; }
 bytes() { local LC_ALL=C; BYTES=${#1}; }
+# subjects MODE TEXT [WHOLE]: the subject of each commit in TEXT, one per line. A commit is `git ... commit` at a line start
+# or after &&, ; or | outside quotes. Read: the first line of a heredoc the commit reads (-F -, -m "$(cat <<X", or
+# `<<X ... | git commit -F -`); its first -m string, except in MODE file without a Claude-Session trailer (test
+# fixtures commit with -m init; WHOLE, default TEXT, is searched for it). With the trailer, another heredoc whose body has no commit is a message written for
+# -F <file>, so its first line counts too; a body that has one is a script, scanned one level deep.
+subjects() {
+  local tr=; [[ ${3-$2} == *Claude-Session* ]] && tr=1
+  printf '%s\n' "$2" | awk -v mode="$1" -v tr="$tr" '
+    BEGIN { SQ = "'\''"; C = "git[[:space:]]+([^;&|]*[[:space:]])?commit([[:space:]]|$)"; AT = "^[[:space:]]*" C
+            AFTER = "(&&|;|[|])[[:space:]]*" C; FROMSTDIN = "[[:space:]](-[a-zA-Z]*F|--file)[[:space:]=]*-([[:space:]<]|$)"
+            CATM = "[[:space:]](-[a-zA-Z]*m|--message)[[:space:]=]*\"?[$][(]cat[[:space:]]*<<"
+            MSG = "[[:space:]](-[a-zA-Z]*m|--message)[[:space:]=]*"; OPEN = "<<-?[[:space:]]*[^<[:space:]]" }
+    # mask S: S with quoted text replaced by _ (same length), so separators and flags inside quotes are not read
+    function mask(s,   i, n, c, q, o) {
+      n = length(s); o = ""; q = ""
+      for (i = 1; i <= n; i++) { c = substr(s, i, 1)
+        if (q == "") { o = o c; if (c == "\\") { o = o substr(s, i + 1, 1); i++ } else if (c == "\"" || c == SQ) q = c }
+        else if (c == q) { o = o c; q = "" }
+        else if (q == "\"" && c == "\\") { o = o "_" (i < n ? "_" : ""); i++ }
+        else o = o "_" }
+      return o }
+    # scan L M: print the -m subject of each commit on line L (M = mask(L)); FOUND: a commit, READS: one reads a heredoc
+    function scan(L, M,   from, re, c, own, s, q, e) {
+      FOUND = 0; READS = 0; from = 1; re = (M ~ AT) ? AT : AFTER
+      while (match(substr(M, from), re)) {
+        FOUND = 1; re = AFTER; c = from + RSTART + RLENGTH - 2
+        own = substr(M, c); if (match(own, /&&|;|[|]/)) own = substr(own, 1, RSTART - 1)
+        from = c + length(own)
+        if ((own ~ FROMSTDIN && M ~ /<</) || substr(L, c, length(own)) ~ CATM) { READS = 1; continue }
+        if ((mode == "file" && !tr) || !match(own, MSG)) continue
+        s = substr(L, c + RSTART + RLENGTH - 1); q = substr(s, 1, 1)
+        if (q == "\"" || q == SQ) { s = substr(s, 2); e = index(s, q); if (e) s = substr(s, 1, e - 1) }
+        else sub(/[[:space:];&|].*$/, "", s)
+        print s } }
+    # opener S L: S opens a heredoc; its word, read from L at the same place, goes to DELIM (DASH: <<-)
+    function opener(S, L,   d) {
+      if (!match(S, OPEN) || (RSTART > 1 && substr(S, RSTART - 1, 1) == "<")) return 0
+      DASH = substr(S, RSTART, RLENGTH) ~ /<<-/; d = substr(L, RSTART + RLENGTH - 1); sub(/^[\\"'\'']/, "", d)
+      match(d, /^[^"'\''[:space:];&|)<>]+/); DELIM = substr(d, 1, RLENGTH); return RLENGTH > 0 }
+    body {
+      t = $0; if (DASH) sub(/^\t+/, "", t)
+      if (t == DELIM) { if (keep && !script && cand != "") print cand; body = 0; next }
+      if (msg) { if (!got && $0 ~ /[^[:space:]]/) { print; got = 1 }; next }
+      if (!keep) next
+      if (cand == "" && $0 ~ /[^[:space:]]/) cand = $0 }
+    want { if ($0 ~ /[^[:space:]]/) { print; want = 0 }; next }
+    { M = mask($0); scan($0, M)
+      if (body) { if (FOUND) script = 1; if (READS) want = 1; next }
+      if (opener(M, $0) || (READS && opener($0, $0))) { body = 1; msg = READS; keep = tr && !READS; got = 0; cand = ""; script = 0 }
+      else if (READS) want = 1 }'
+}
+CONV='^[[:space:]]*((feat|fix|refactor|docs|test|chore|perf|build|ci|style|revert)(\([^)]+\))?!?: |Merge |Revert "|(fixup|squash|amend)! |\$)'
 
 # Added 2026-11-25 (U-1): STYLE_CHECKS=drop in local/choices (written by bootstrap.sh) skips the owner's
 # style checks; every safety rule still runs.
@@ -136,22 +189,15 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
     echo "Blocked by guard hook: commit message contains a Co-Authored-By trailer. Re-run the commit without any bot attribution line (CLAUDE.md rule)." >&2
     exit 2
   fi
-  # Added 2026-12-06 (was a CLAUDE.md line): conventional commit subject. Read from the -m string of the first
-  # git commit, or from the first heredoc line when -m holds $(cat <<EOF ...); a message from -F, an editor or a
-  # variable is not inspected.
+  # Added 2026-12-06 (was a CLAUDE.md line): conventional commit subject of every git commit in the command (subjects
+  # above); a message from -F <file> without the trailer, an editor or a variable is not inspected.
   if [ -n "$STYLE" ] && m '(^|&&|;|\|)[[:space:]]*git[[:space:]]+([^;&|]*[[:space:]])?commit([[:space:]]|$)' "$CMD" commit; then
-    SUBJECT=$(printf '%s\n' "$CMD" | awk '
-      heredoc { print; exit }
-      match($0, /git[[:space:]]+([^;&|]*[[:space:]])?commit([[:space:]]|$)/) {
-        rest = substr($0, RSTART + RLENGTH - 1)
-        if (!match(rest, /[[:space:]](-[a-zA-Z]*m|--message)[[:space:]=]*["'\'']?/)) exit
-        s = substr(rest, RSTART + RLENGTH)
-        if (s ~ /^\$\(cat[[:space:]]*<</) { heredoc = 1; next }
-        sub(/["'\''].*$/, "", s); print s; exit }')
-    if [ -n "$SUBJECT" ] && ! m '^[[:space:]]*((feat|fix|refactor|docs|test|chore|perf|build|ci|style|revert)(\([^)]+\))?!?: |Merge |Revert "|(fixup|squash|amend)! |\$)' "$SUBJECT"; then
-      echo "Blocked by guard hook: the commit subject is not a conventional commit. Start it with feat:, fix:, refactor:, docs:, test:, chore:, perf:, build:, ci:, style: or revert: (a scope in brackets is fine)." >&2
-      exit 2
-    fi
+    while IFS= read -r SUBJECT; do
+      if [ -n "$SUBJECT" ] && ! m "$CONV" "$SUBJECT"; then
+        echo "Blocked by guard hook: the commit subject is not a conventional commit. Start it with feat:, fix:, refactor:, docs:, test:, chore:, perf:, build:, ci:, style: or revert: (a scope in brackets is fine)." >&2
+        exit 2
+      fi
+    done <<<"$(subjects bash "$CMD")"
   fi
   # Added 2026-12-06 (was a CLAUDE.md line since 2026-10-29): a check piped into tail/head/grep/tee reports the
   # pipe's status, so a commit chained after it lands on a red suite. Same command only; the proof mod reports
@@ -282,6 +328,18 @@ if [ -n "$STYLE" ] && [[ $NEW == *"$EMDASH"* ]] && ! m 'AppData/Local/Temp/claud
     echo "Blocked by guard hook: new content contains an em-dash. Use a regular hyphen (-) per CLAUDE.md. Edits preserving existing em-dashes are allowed." >&2
     exit 2
   fi
+fi
+# Added 2026-12-15 (5de432e reached main through a commit script): a shell script written or edited here, scratchpad
+# included, gets the commit subject check in file mode. An Edit takes the trailer from the file on disk too, since it
+# sits at the end of the script. The builtin test comes first so other scripts start no awk.
+if [ -n "$STYLE" ] && [[ $TARGET == *.sh || $TARGET == *.bash ]] && [[ $NEW == *commit* || $NEW == *Claude-Session* ]]; then
+  WHOLE=$NEW; [ "$TOOL" = Edit ] && [ -f "$TARGET" ] && IFS= read -rd '' WHOLE < "$TARGET"; WHOLE+=$NEW
+  while IFS= read -r SUBJECT; do
+    if [ -n "$SUBJECT" ] && ! m "$CONV" "$SUBJECT"; then
+      echo "Blocked by guard hook: in $TARGET the commit subject '$SUBJECT' is not a conventional commit. Start it with feat:, fix:, refactor:, docs:, test:, chore:, perf:, build:, ci:, style: or revert: (a scope in brackets is fine)." >&2
+      exit 2
+    fi
+  done <<<"$(subjects file "$NEW" "$WHOLE")"
 fi
 
 # Added 2026-12-06 (was the CLAUDE.md line "this file does not grow"): the config repo's CLAUDE.md loads on
