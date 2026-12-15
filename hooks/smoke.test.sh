@@ -160,9 +160,11 @@ a=0 y=0; while [ $# -gt 0 ]; do case "$1" in add) a=1 ;; --skill) n=$2 ;; -y) [ 
 mkdir -p "$SKILLS_DIR/$n" && printf '%s\n' "$STUB_BODY" > "$SKILLS_DIR/$n/SKILL.md"
 SH
 chmod +x "$SK/bin/npx"
-# a stub node for the version check (CI runners ship older ones); STUB_OLD_NODE=1 makes it too old
-printf '#!/usr/bin/env bash\n[ "$1" = --version ] && { echo v18.19.1; exit 0; }\n[ "${STUB_OLD_NODE:-}" != 1 ]\n' > "$SK/bin/node"; chmod +x "$SK/bin/node"
-isk() { STUB_BODY="$1" SKILLS_DIR="$SK/cfg/skills" PATH="$SK/bin:$PATH" bash "$DIR/../scripts/install-skills.sh" --select grilling ${2:+"$2"} 2>&1; }
+# a stub node for the version check (CI runners ship older ones); STUB_OLD_NODE=1 makes it too old. A script
+# (skill-edited.mjs) goes to the real node, which reads the lock file in $SK/state, not yours
+NODE=$(command -v node)
+printf '#!/usr/bin/env bash\n[ "$1" = --version ] && { echo v18.19.1; exit 0; }\ncase "$1" in *.mjs) exec "%s" "$@" ;; esac\n[ "${STUB_OLD_NODE:-}" != 1 ]\n' "$NODE" > "$SK/bin/node"; chmod +x "$SK/bin/node"
+isk() { STUB_BODY="$1" SKILLS_DIR="$SK/cfg/skills" XDG_STATE_HOME="$SK/state" GITHUB_TOKEN="${TK:-}" GH_TOKEN= PATH="$SK/bin:$PATH" bash "$DIR/../scripts/install-skills.sh" --select grilling ${2:+"$2"} 2>&1; }
 body() { cat "$SK/cfg/skills/grilling/SKILL.md"; }
 isk v1 >/dev/null; isk v2 --update >/dev/null
 [ "$(body)" = v2 ] || { echo "FAIL install-skills.sh --update did not update an unedited skill: $(body)"; FAIL=1; }
@@ -177,6 +179,33 @@ b=$(find "$SK/cfg/local/skill-backups" -name SKILL.md 2>/dev/null)
 find "$SK/cfg/local/skill-backups" -type f -delete; find "$SK/cfg/local/skill-backups" -depth -type d -exec rmdir {} \;
 rm "$SK/cfg/local/skill-sums"; isk v4 --update >/dev/null
 [ -e "$SK/cfg/local/skill-backups" ] && { echo "FAIL install-skills.sh kept a backup the reinstall did not change"; FAIL=1; }
+# no record, but the skills CLI's lock file says what it installed: as its own sha256 of the files (computed here
+# from its formula: path NUL length NUL content) or as a GitHub tree, listed by a local stand-in for the API
+lock() { mkdir -p "$SK/state/skills"; printf '{"version":3,"skills":{"grilling":{"sourceType":"github","source":"o/r","skillFolderHash":"%s"}}}' "$1" > "$SK/state/skills/.skill-lock.json"; }
+sha() { printf 'SKILL.md\0%s\0%s\n' $(( ${#1} + 1 )) "$1" | { sha256sum || shasum -a 256; } 2>/dev/null | awk '{print $1}'; }
+rm "$SK/cfg/local/skill-sums"; lock "$(sha v4)"; out=$(isk v5 --update)
+{ [ "$(body)" = v5 ] && [ ! -e "$SK/cfg/local/skill-backups" ]; } || { echo "FAIL install-skills.sh --update, no record, lock says untouched: not updated, or backed up: $(body) / $out"; FAIL=1; }
+rm "$SK/cfg/local/skill-sums"; printf 'mine\n' > "$SK/cfg/skills/grilling/SKILL.md"; lock "$(sha v5)"; out=$(isk v6 --update)
+{ [ "$(body)" = mine ] && printf '%s' "$out" | grep -q '^kept      grilling: you edited it'; } || { echo "FAIL install-skills.sh --update, no record, lock says edited: $(body) / $out"; FAIL=1; }
+printf '{"tree":[{"path":"SKILL.md","type":"blob","sha":"%s"}]}' "$(printf 'v5\n' | git hash-object --stdin)" > "$SK/tree.json"
+# The stand-in logs each Authorization header, refuses any token (401) as GitHub refuses an expired one, and with
+# $SK/limit answers as GitHub does when the hourly limit is used up
+"$NODE" -e 'const f=require("fs"),d=process.argv.at(-1);require("http").createServer((q,r)=>{f.appendFileSync(d+"/auth",(q.headers.authorization||"-")+"\n");if(f.existsSync(d+"/limit")){r.writeHead(403,{"x-ratelimit-remaining":"0","x-ratelimit-reset":"1797330657"});return r.end("{}")}if(q.headers.authorization){r.writeHead(401);return r.end("{}")}r.setHeader("content-type","application/json");r.end(f.readFileSync(d+"/tree.json"))}).listen(0,"127.0.0.1",function(){f.writeFileSync(d+"/port",String(this.address().port))})' "$SK" & srv=$!
+for _ in $(seq 50); do [ -s "$SK/port" ] && break; sleep 0.1; done
+lock 0123456789abcdef0123456789abcdef01234567
+out=$(GITHUB_API_URL="http://127.0.0.1:$(cat "$SK/port")" isk v6 --update)
+{ [ "$(body)" = mine ] && printf '%s' "$out" | grep -q '^kept      grilling: you edited it'; } || { echo "FAIL install-skills.sh --update, no record, GitHub tree says edited: $(body) / $out"; FAIL=1; }
+printf 'v5\n' > "$SK/cfg/skills/grilling/SKILL.md"; out=$(TK=stale GITHUB_API_URL="http://127.0.0.1:$(cat "$SK/port")" isk v6 --update)
+{ [ "$(body)" = v6 ] && [ ! -e "$SK/cfg/local/skill-backups" ]; } || { echo "FAIL install-skills.sh --update, no record, GitHub tree says untouched: $(body) / $out"; FAIL=1; }
+[ "$(cat "$SK/auth")" = "$(printf -- '-\nBearer stale\n-')" ] || { echo "FAIL skill-edited.mjs: token not sent, or not dropped after a 401: $(cat "$SK/auth")"; FAIL=1; }
+rm "$SK/cfg/local/skill-sums"; : > "$SK/limit"; out=$(GITHUB_API_URL="http://127.0.0.1:$(cat "$SK/port")" isk v7 --update)
+{ [ "$(body)" = v6 ] && printf '%s' "$out" | grep -q "^kept      grilling: could not check it for your edits (GitHub's hourly limit for requests without a token is used up until [0-9][0-9]:[0-9][0-9]; gh auth login raises it)"; } \
+  || { echo "FAIL install-skills.sh --update, no record, GitHub hourly limit used up: not kept, or no reset time: $(body) / $out"; FAIL=1; }
+kill "$srv"
+rm -f "$SK/cfg/local/skill-sums"; out=$(GITHUB_API_URL=http://127.0.0.1:9 isk v7 --update)
+{ [ "$(body)" = v6 ] && printf '%s' "$out" | grep -q '^kept      grilling: could not check it for your edits (GitHub could not be reached)'; } \
+  || { echo "FAIL install-skills.sh --update, no record, GitHub unreachable: not kept: $(body) / $out"; FAIL=1; }
+rm -r "$SK/state"
 # a Node too old for the skills installer: one line that says so, and the installer is not run
 rm -r "$SK/cfg/skills/grilling"
 out=$(STUB_OLD_NODE=1 isk v5); rc=$?

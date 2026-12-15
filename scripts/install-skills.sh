@@ -6,11 +6,15 @@
 #        add --update to reinstall skills that are already installed
 # Already-installed skills are skipped unless --update. Exits 1 if any selected install failed.
 # Your edits survive --update: each install records the skill's .md checksums in local/skill-sums, and a skill
-# whose .md files no longer match is kept as it is. One installed before that record existed is copied to
-# local/skill-backups first; the copy stays only when the reinstall changed it.
+# whose .md files no longer match is kept as it is. One installed before that record existed is checked against the
+# folder the skills CLI's lock file says it installed (skill-edited.mjs): kept if you edited it or if that can't be
+# checked right now. With nothing to check against (impeccable), it is copied to local/skill-backups first; the copy
+# stays only when the reinstall changed it.
 set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
 SKILLS_DIR="${SKILLS_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills}"
 LOCAL="$(dirname "$SKILLS_DIR")/local" SUMS="$(dirname "$SKILLS_DIR")/local/skill-sums"
+HM_LINE='disable-model-invocation: true'  # what cc-jig adds to unslop (below), so not an edit of yours
 # mdsum <dir>: one checksum over the names and contents of the .md files in <dir>
 mdsum() { (cd "$1" 2>/dev/null && find . -type f -name '*.md' | LC_ALL=C sort | while IFS= read -r f; do printf '%s ' "$f"; cksum < "$f"; done) | cksum; }
 # Pinned CLIs, each published at least two weeks before it was picked: skills 1.8.1 (2026-11-11), impeccable 4.8.2 (2026-11-09)
@@ -137,14 +141,17 @@ for n in $PICK; do
   bak=""
   if [ "$UPDATE" = 1 ]; then
     rec=$(awk -v n="$name" '$1 == n {print $2, $3}' "$SUMS" 2>/dev/null)
-    if [ -n "$rec" ] && [ "$rec" != "$(mdsum "$SKILLS_DIR/$name")" ]; then
-      echo "kept      $name: you edited it (for upstream's version: move $SKILLS_DIR/$name away, then bash install-skills.sh --select $name)"
-      continue
+    if [ -n "$rec" ]; then [ "$rec" = "$(mdsum "$SKILLS_DIR/$name")" ] && v=same || v=edited
+    else pl=""; [ "$name" = unslop ] && pl="$HM_LINE"
+      v=$(node "$HERE/skill-edited.mjs" "$SKILLS_DIR/$name" "$name" ${pl:+"$pl"} 2>/dev/null)
     fi
-    if [ -z "$rec" ]; then
-      bak="$LOCAL/skill-backups/$name-$(date +%Y%m%d-%H%M%S)"
-      mkdir -p "$bak" && cp -R "$SKILLS_DIR/$name/." "$bak/" || { failed+=("skill $name (could not back it up first)"); continue; }
-    fi
+    case "$v" in
+      edited*) echo "kept      $name: you edited it (for upstream's version: move $SKILLS_DIR/$name away, then bash install-skills.sh --select $name)"; continue ;;
+      unknown*) echo "kept      $name: could not check it for your edits (${v#unknown }); run --update again later"; continue ;;
+      same) ;;
+      *) bak="$LOCAL/skill-backups/$name-$(date +%Y%m%d-%H%M%S)"
+         mkdir -p "$bak" && cp -R "$SKILLS_DIR/$name/." "$bak/" || { failed+=("skill $name (could not back it up first)"); continue; } ;;
+    esac
   fi
   if eval "$cmd" && [ -f "$SKILLS_DIR/$name/SKILL.md" ]; then echo "installed $name"; done_names+=("$name"); baks+=("$bak")
   else failed+=("skill $name"); [ -z "$bak" ] || echo "          your copy of $name from before is in $bak"; fi
@@ -154,7 +161,7 @@ done
 HM="$SKILLS_DIR/unslop/SKILL.md"
 if [ "$DRY" = 0 ] && [ -f "$HM" ] && ! grep -q '^disable-model-invocation:' "$HM"; then
   # awk, not sed -i: GNU and BSD (macOS) sed disagree on -i and on the 0,/re/ address
-  awk '!d && /^name:/ {print "disable-model-invocation: true"; d=1} {print}' "$HM" > "$HM.tmp" && mv "$HM.tmp" "$HM" && echo "patched   unslop (user-invoke only)"
+  awk -v l="$HM_LINE" '!d && /^name:/ {print l; d=1} {print}' "$HM" > "$HM.tmp" && mv "$HM.tmp" "$HM" && echo "patched   unslop (user-invoke only)"
 fi
 
 # record what this run installed (after the patch above); a backup the reinstall left unchanged is not needed
