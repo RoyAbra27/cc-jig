@@ -70,6 +70,12 @@ mkdir -p "$H/.claude/skills/x" "$T/w2/sub"
 for p in "$H" "$H/Desktop" "$H/.claude/skills/x" "$SCRUB_TEMP" "$SCRUB_TEMP/claude" "$SCRUB_TRASH"; do
   expect "location $p" 1 "refused:" --dry-run "$p"
 done
+# in a ~/.claude repo only tracked config is refused; ignored caches and copies are judged as usual
+mkdir -p "$H/.claude/cache/c/__pycache__" "$H/.claude/cache/d"; echo x > "$H/.claude/cache/c/__pycache__/m.pyc"
+echo x > "$H/.claude/cache/d/f"; echo "cache/" > "$H/.claude/.gitignore"; g init -q "$H/.claude"
+expect claude_tracked 1 "refused:" --dry-run "$H/.claude/skills/x"
+expect claude_cache 0 "would delete:" --dry-run "$H/.claude/cache/c/__pycache__"
+expect claude_copy 0 "would trash:" --dry-run "$H/.claude/cache/d"
 for p in "$T/w2" .. ./ .; do
   OUT=$(cd "$T/w2/sub" && "$PY" -X utf8 "$S" --dry-run "$p" 2>&1); RC=$?
   [[ $RC == 1 && $OUT == *refused:* ]] || { echo "FAIL location cwd $p: rc=$RC $OUT"; FAIL=1; }
@@ -130,6 +136,11 @@ expect wt_ignored 0 "trashed:" "$P/wt6"
 gone wt_ignored "$P/wt6"
 [[ $(git -C "$P/proj" worktree list) != *wt6* ]] || { echo "FAIL wt_ignored: still listed"; FAIL=1; }
 [ -n "$(git -C "$P/proj" branch --list b6)" ] || { echo "FAIL wt_ignored: branch b6 gone"; FAIL=1; }
+# a linked node_modules: git worktree remove would empty its target, the trash moves the link itself
+mkdir -p "$P/shared/pkg"; echo k > "$P/shared/pkg/index.js"
+g -C "$P/proj" worktree add -q "$P/wt7" -b b7 2>/dev/null; link "$P/shared" "$P/wt7/node_modules"
+expect wt_link 0 "trashed:" "$P/wt7"
+there wt_link "$P/shared/pkg/index.js"
 # a worktree in the session temp area is still a worktree
 g -C "$P/proj" worktree add -q "$SCRUB_TEMP/claude/a/b/wt" -b bt 2>/dev/null; echo n > "$SCRUB_TEMP/claude/a/b/wt/new.txt"
 expect temp_worktree 1 "refused:" "$SCRUB_TEMP/claude/a/b/wt"
@@ -185,7 +196,7 @@ if [ -n "$WIN" ]; then
   sleep 2
   expect locked 2 "locked" "$H/dl/lk"
   there locked "$H/dl/lk/f"
-  [ -z "$(ls -A "$SCRUB_TRASH" 2>/dev/null)" ] || { echo "FAIL locked: entry left in trash"; FAIL=1; }
+  trash_empty locked
   wait $HOLD
 fi
 

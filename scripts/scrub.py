@@ -12,8 +12,8 @@ The shell has already expanded each PATH, so the real folder is judged:
   trashed   anything else that is not refused: moved to a trash kept 30 days,
             purged on every run; --list shows it, --restore puts it back
   refused   drive roots, home and its top folders, the current folder, git
-            internals, ~/.claude, project checkouts, uncommitted or unpushed
-            work, secret-shaped files
+            internals, ~/.claude except what it git-ignores, project checkouts,
+            uncommitted or unpushed work, secret-shaped files
 Every path is judged before anything changes: one refusal and nothing changes.
 Exit 0 done, 1 refused, 2 stopped mid-way (the lines above it say what was done).
 Test overrides: SCRUB_TEMP, SCRUB_HOME, SCRUB_TRASH.
@@ -138,13 +138,13 @@ def in_cache(f, base):
 
 def walk(r, base):
     """Size, files, secret-shaped files outside caches, repo roots (folders holding .git),
-    unreadable folders. Never enters links, junctions or .git."""
-    size, files, secrets, repos, bad = 0, [], [], [], []
+    unreadable folders, links. Never enters links, junctions or .git."""
+    size, files, secrets, repos, bad, links = 0, [], [], [], [], []
     if not os.path.isdir(r):
         files.append(r)
         if is_secret(os.path.basename(r)):
             secrets.append(r)
-        return os.lstat(r).st_size, files, secrets, repos, bad
+        return os.lstat(r).st_size, files, secrets, repos, bad, links
     stack = [r]
     while stack:
         d = stack.pop()
@@ -155,6 +155,7 @@ def walk(r, base):
                         repos.append(d)
                     elif e.is_symlink() or e.is_junction():
                         files.append(e.path)
+                        links.append(e.path)
                     elif e.is_dir(follow_symlinks=False):
                         stack.append(e.path)
                     else:
@@ -164,29 +165,32 @@ def walk(r, base):
                             secrets.append(e.path)
         except OSError:
             bad.append(d)
-    return size, files, secrets, repos, bad
+    return size, files, secrets, repos, bad, links
+
+
+def busy(d, *args):
+    """True when the git command fails or prints anything."""
+    rc, out, _ = git(d, *args)
+    return bool(rc or out.strip())
 
 
 def repo_problem(d):
-    for args, why in ((("status", "--porcelain"), "uncommitted or new files"),
-                      (("stash", "list"), "a stash"),
-                      (("remote",), None),
-                      (("rev-list", "--branches", "HEAD", "--not", "--remotes"), "commits not on any remote")):
-        rc, out, _ = git(d, *args)
-        if why is None:
-            if rc or not out.strip():
-                return "no remote"
-        elif rc or out.strip():
-            return why
+    if busy(d, "status", "--porcelain"):
+        return "uncommitted or new files"
+    if busy(d, "stash", "list"):
+        return "a stash"
+    rc, out, _ = git(d, "remote")
+    if rc or not out.strip():
+        return "no remote"
+    if busy(d, "rev-list", "--branches", "HEAD", "--not", "--remotes"):
+        return "commits not on any remote"
     return None
 
 
 def worktree_problem(d, main, secrets, repos):
-    rc, out, _ = git(d, "status", "--porcelain")
-    if rc or out.strip():
+    if busy(d, "status", "--porcelain"):
         return f"the worktree {show(d)} has uncommitted or new files"
-    rc, out, _ = git(d, "rev-list", "HEAD", "--not", "--branches", "--remotes", "--tags")
-    if rc or out.strip():
+    if busy(d, "rev-list", "HEAD", "--not", "--branches", "--remotes", "--tags"):
         return f"the worktree {show(d)} has commits on no branch"
     for f in secrets:
         if within(f, d):
@@ -264,9 +268,11 @@ def classify(p):
     outer = toplevel(parent)
     # a folder inside a linked worktree is real work even in temp: the worktree holds a branch
     throwaway = is_throwaway(r) and not (outer and linked_main(outer))
-    if not throwaway and within(r, os.path.join(HOME, ".claude")):
-        return Verdict("refuse", r, "inside ~/.claude")
-    size, files, secrets, repos, bad = walk(r, outer or parent)
+    # the guard and its config are tracked there; ignored caches and copies follow the rules below
+    claude = os.path.join(HOME, ".claude")
+    if not throwaway and within(r, claude) and git(claude, "check-ignore", "-q", "--", os.path.relpath(r, claude))[0]:
+        return Verdict("refuse", r, "inside ~/.claude and not git-ignored")
+    size, files, secrets, repos, bad, links = walk(r, outer or parent)
     if bad:
         return Verdict("refuse", r, f"cannot read {show(bad[0])}")
     # git must remove a linked worktree of a repo kept elsewhere, or its registration and branch state go wrong
@@ -278,11 +284,12 @@ def classify(p):
                 return Verdict("refuse", r, why)
             if key(d) != key(r):
                 return Verdict("refuse", r, f"holds the git worktree {show(d)}; remove that first")
-            # git worktree remove deletes ignored files for good: only caches may go that way
+            # git worktree remove deletes ignored files for good and empties what a junction points to
+            # (Git for Windows, probed 2026-12-20): only caches, and no links, may go that way
             rc, out, _ = git(r, "ls-files", "-z")
             tracked = {key(os.path.normpath(os.path.join(r, f))) for f in out.split("\0") if f}
             copies = {key(f) for f in secrets}  # worktree_problem found each identical to the main checkout's
-            if rc == 0 and all(key(f) in tracked or key(f) in copies or in_cache(f, r) for f in files):
+            if rc == 0 and not links and all(key(f) in tracked or key(f) in copies or in_cache(f, r) for f in files):
                 return Verdict("worktree", r, f"a clean worktree of {show(main)}; its branch stays", size)
             if not same_volume(r):
                 return Verdict("refuse", r, "on another drive than the trash")
@@ -295,7 +302,7 @@ def classify(p):
         return Verdict("refuse", r, "a project checkout")
     if nested and not outer:
         return Verdict("refuse", r, f"holds the project checkout {show(nested[0])}")
-    for d in ([r] if root else []) + nested:
+    for d in repos:
         why = repo_problem(d)
         if why:
             return Verdict("refuse", r, f"{show(d)}: {why}")
@@ -372,26 +379,21 @@ def remove_worktree(r):
     git(main, "worktree", "prune")
 
 
-def purge():
-    if not os.path.isdir(TRASH):
-        return
-    cutoff = time.time() - KEEP_DAYS * 86400
-    for e in os.scandir(TRASH):
-        if not (ENTRY_RE.match(e.name) and e.is_dir(follow_symlinks=False)):
-            continue
-        try:
-            origin = os.path.join(e.path, ".scrub-origin")
-            mtime = os.stat(origin).st_mtime if os.path.exists(origin) else e.stat().st_mtime
-            if mtime < cutoff:
-                shutil.rmtree(e.path, onexc=onexc)
-        except OSError as err:
-            print(f"purge: {show(e.path)}: {err}", file=sys.stderr)
-
-
 def entries():
     if not os.path.isdir(TRASH):
         return []
-    return sorted(e.path for e in os.scandir(TRASH) if ENTRY_RE.match(e.name) and e.is_dir())
+    return sorted(e.path for e in os.scandir(TRASH) if ENTRY_RE.match(e.name) and e.is_dir(follow_symlinks=False))
+
+
+def purge():
+    cutoff = time.time() - KEEP_DAYS * 86400
+    for entry in entries():
+        origin = os.path.join(entry, ".scrub-origin")
+        try:
+            if os.stat(origin if os.path.exists(origin) else entry).st_mtime < cutoff:
+                shutil.rmtree(entry, onexc=onexc)
+        except OSError as err:
+            print(f"purge: {show(entry)}: {err}", file=sys.stderr)
 
 
 def origin_of(entry):
@@ -458,14 +460,14 @@ def main(argv):
     if not dry:
         purge()
     me = shlex.quote(show(os.path.abspath(__file__)))
+    would = {"delete": "delete", "trash": "trash", "worktree": "remove worktree", "unlink": "remove link"}
     for v in verdicts:
         r, size = show(v.path), human(v.size)
         if v.kind == "skip":
             print(f"skipped: {r} ({v.reason})")
             continue
         if dry:
-            what = {"delete": "delete", "trash": "trash", "worktree": "remove worktree", "unlink": "remove link"}
-            print(f"would {what[v.kind]}: {r} ({size}; {v.reason})")
+            print(f"would {would[v.kind]}: {r} ({size}; {v.reason})")
             continue
         try:
             if v.kind == "delete":
