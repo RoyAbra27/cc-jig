@@ -80,45 +80,48 @@ subjects() {
       if (opener(M, $0) || (READS && opener($0, $0))) { body = 1; msg = READS; keep = tr && !READS; got = 0; cand = ""; script = 0 }
       else if (READS) want = 1 }'
 }
-# Delete rule pieces (2026-12-20). P: a command start; PQ also after a quote, for code an interpreter reads raw.
-P='(^|[[:space:];&|(`/{!])'; PQ='(^|[[:space:];&|(`/{!"'"'"'])'; E='([[:space:];&|)`:]|$)'
+# Delete rule pieces (2026-12-20). P: a command start. DELRM: rm and friends with a recursive flag (after a space, so
+# --force is not one; PowerShell names, and every name under the PowerShell tool, need a -Recurse prefix), rd /s,
+# rimraf, worktree remove --force. DELFIND: find -delete. DELAPI: delete calls in Python, Node and .NET code.
+P='(^|[[:space:];&|(`/{!])'; E='([[:space:];&|)`:]|$)'
 DELPRE='rm|rd|del|erase|remove|find|rimraf|worktree|ri[[:space:]]'
-INTERPW='(^|[[:space:];&|(`/{!])(bash|sh|zsh|dash|ksh|eval|python[0-9.]*|py|node|deno|bun|pwsh|powershell|cmd|wsl|perl|ruby|source)(\.exe)?([[:space:];&|)`]|$)|(^|[;&|(`{!])[[:space:]]*\.[[:space:]]'
-INTERPV='(^|[;&|(`{!])[[:space:]]*"?\$\{?[a-z_][a-z0-9_]*\}?"?[[:space:]]|"[^"]*[/\\](python[0-9.]*|py|node|bash|sh|pwsh|powershell)(\.exe)?"'
+REC="[[:space:]]([^;&|]*[[:space:]])?-r(e(c(u(r(s(e)?)?)?)?)?)?$E"
+if [ "$TOOL" = PowerShell ]; then DELRM="${P}(ri|remove-item|rm|rmdir|rd|del|erase)$REC"
+else DELRM="${P}(rm|rmdir|rd|del|erase)(\.exe)?[[:space:]]([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)$E|${P}(ri|remove-item)$REC"; fi
+DELRM="$DELRM|${P}(rmdir|rd|del|erase)(\.exe)?[[:space:]]([^;&|]*[[:space:]])?//?s$E|${P}rimraf$E|${P}git(\.exe)?[[:space:]]([^;&|]*[[:space:]])?worktree[[:space:]]+remove[[:space:]]([^;&|]*[[:space:]])?(-f|--force)$E"
+DELFIND="${P}find(\.exe)?[[:space:]][^;&|]*[[:space:]]-delete$E"; DELRE="$DELRM|$DELFIND"
+DELAPI='shutil\.rmtree|rmtree\(|(^|[^a-z0-9_])rm(dir)?(sync)?\([^;]*recursive|removedirs\(|directory\]::delete\('
+# INTERP: an interpreter word, a sourced file, or a $VAR as the command word ("$PY" -c ...).
+INTERP='(^|[[:space:];&|(`/\\{!])(bash|sh|zsh|dash|ksh|eval|python[0-9.]*|py|node|deno|bun|pwsh|powershell|cmd|wsl|perl|ruby|source)(\.exe)?([[:space:];&|)`]|$)|(^|[;&|(`{!])[[:space:]]*(\.|\$\{?[a-z_][a-z0-9_]*\}?)[[:space:]]'
 ALLPAT='[[:space:]]-(i?name|i?path|i?wholename|i?regex)[[:space:]]+["'"'"']?(\*|\.\*|\./\*|\*/\*)["'"'"']?([[:space:];&|)]|$)'
-# delre: with $p as the command start, RM = rm and friends with a recursive flag (after a space, so --force is not one;
-# PowerShell names, and every name under the PowerShell tool, need a -Recurse prefix), rd /s, rimraf, worktree remove
-# --force; FD = find -delete.
-delre() {
-  local rec="[[:space:]]([^;&|]*[[:space:]])?-r(e(c(u(r(s(e)?)?)?)?)?)?$E"
-  if [ "$TOOL" = PowerShell ]; then RM="${p}(ri|remove-item|rm|rmdir|rd|del|erase)$rec"
-  else RM="${p}(rm|rmdir|rd|del|erase)(\.exe)?[[:space:]]([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)$E|${p}(ri|remove-item)$rec"; fi
-  RM="$RM|${p}(rmdir|rd|del|erase)(\.exe)?[[:space:]]([^;&|]*[[:space:]])?//?s$E|${p}rimraf$E|${p}git(\.exe)?[[:space:]]([^;&|]*[[:space:]])?worktree[[:space:]]+remove[[:space:]]([^;&|]*[[:space:]])?(-f|--force)$E"
-  FD="${p}find(\.exe)?[[:space:]][^;&|]*[[:space:]]-delete$E"
-}
 # delseg TEXT: 0 when a command in TEXT is a recursive delete. Not one: git rm without -f (git refuses to drop changed
 # files) and find -delete with a -name/-path/-regex/-empty test, unless its pattern matches everything (ALLPAT, on CMD).
 delseg() {
   local s
   mi "$DELRE" "$1" "$DELPRE" || return 1
   while IFS= read -r s || [ -n "$s" ]; do
-    if mi "$DELRM" "$s"; then
+    if mi "$DELRM" "$s" "$DELPRE"; then
       mi '(^|[[:space:]])git(\.exe)?([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+rm[[:space:]]' "$s" \
         && ! mi '[[:space:]](-[a-z]*f[a-z]*|--force)([[:space:]]|$)' "$s" && continue
       return 0
     fi
-    mi "$DELFIND" "$s" || continue
+    mi "$DELFIND" "$s" find || continue
     mi '[[:space:]]-empty([[:space:]]|$)' "$s" && continue
     mi '[[:space:]]-(i?name|i?path|i?wholename|i?regex)([[:space:]]|$)' "$s" && ! mi "$ALLPAT" "$CMD" && continue
     return 0
   done <<<"${1//[;&|(\`]/$'\n'}"
   return 1
 }
-# code_view TEXT: TEXT as bash runs it, for the delete rule. Quoted text (across lines) and comments are dropped,
-# $( ) inside double quotes is kept, heredoc bodies print only when the code runs an interpreter or a ./ script.
+# code_view TEXT: TEXT as bash runs it, for the delete rule: the code, a \036, then the text an interpreter reads.
+# Code: quoted text (across lines) and comments dropped, $( ) inside double quotes kept. Read: quoted text given to
+# a command with an interpreter (INTERP) before it, and heredoc bodies and quoted values given to a variable
+# (X='...', run later as sh -c "$X") when any command runs an interpreter or ./x.
 # A quote, $( or heredoc still open at the end prints only UNBALANCED.
 code_view() {
-  printf '%s\n' "$1" | LC_ALL=C RE="$INTERPW" awk '
+  LC_ALL=C RE="$INTERP" awk '
+    function qbeg(s) { st = s; fq = tolower(seg) ~ ENVIRON["RE"]; fa = seg ~ /(^|[[:space:]])[A-Za-z_][A-Za-z0-9_]*=$/ }
+    function qend() { st = ""; if (seg ~ /^[[:space:]]*$/) seg = seg q; if (fq) fed = fed q "\n"; if (fa) body = body q "\n"; q = "" }
+    function segend() { if (tolower(seg) ~ ENVIRON["RE"] || seg ~ /^[[:space:]]*\.\//) run = 1; seg = "" }
     BEGIN { SQ = "'\''"; qh = 1 }
     { sub(/\r$/, "") }
     inb { t = $0; if (dash[qh]) sub(/^\t+/, "", t)
@@ -127,23 +130,24 @@ code_view() {
     { n = length($0); o = ""; i = 1
       while (i <= n) {
         c = substr($0, i, 1); c2 = substr($0, i, 2)
-        if (st == "S") { if (c == SQ) st = ""; i++; continue }
-        if (st == "A") { if (c == "\\") i++; else if (c == SQ) st = ""; i++; continue }
+        if (st == "S") { if (c == SQ) qend(); else q = q c; i++; continue }
+        if (st == "A") { if (c == "\\") q = q substr($0, ++i, 1); else if (c == SQ) qend(); else q = q c; i++; continue }
         if (st == "D") {
-          if (c == "\\") i++
-          else if (c == "\"") st = ""
-          else if (substr($0, i, 3) == "$((") i += 2
-          else if (c2 == "$(") { ret[++k] = "D"; dep[k] = 0; st = ""; o = o "$("; i++ }
+          if (c == "\\") q = q substr($0, ++i, 1)
+          else if (c == "\"") qend()
+          else if (substr($0, i, 3) == "$((") { q = q "$(("; i += 2 }
+          else if (c2 == "$(") { ret[++k] = "D"; rfq[k] = fq; rfa[k] = fa; dep[k] = 0; qend(); segend(); o = o "$("; i++ }
+          else q = q c
           i++; continue }
         if (c == "\\") { if (i == n) cont = 1; else o = o substr($0, i + 1, 1); i += 2; continue }
-        if (c == SQ) { st = "S"; i++; continue }
-        if (c == "\"") { st = "D"; i++; continue }
-        if (c2 == "$" SQ) { st = "A"; i += 2; continue }
+        if (c == SQ) { qbeg("S"); i++; continue }
+        if (c == "\"") { qbeg("D"); i++; continue }
+        if (c2 == "$" SQ) { qbeg("A"); i += 2; continue }
         if (c == "#" && (i == 1 || substr($0, i - 1, 1) ~ /[[:space:];&|(]/)) break
         if (c2 == "((") { ar++; o = o c2; i += 2; continue }
         if (c2 == "))" && ar) { ar--; o = o c2; i += 2; continue }
         if (c == "(") dep[k]++
-        else if (c == ")") { if (dep[k]) dep[k]--; else if (k) st = ret[k--] }
+        else if (c == ")") { if (dep[k]) dep[k]--; else if (k) { st = ret[k]; fq = rfq[k]; fa = rfa[k--] } }
         else if (substr($0, i, 3) == "<<<") { o = o "<<<"; i += 3; continue }
         else if (c2 == "<<" && !ar) {
           i += 2; d = 0; if (substr($0, i, 1) == "-") { d = 1; i++ }
@@ -157,14 +161,15 @@ code_view() {
             else { w = w c; i++ } }
           if (w != "") { dl[++qt] = w; dash[qt] = d }
           o = o "<<"; continue }
-        o = o c; i++ }
-      out = out o; if (!cont) out = out "\n"; cont = 0
+        o = o c; if (c ~ /[;&|(){}`]/) segend(); else seg = seg c
+        i++ }
+      out = out o; if (!cont) out = out "\n"
+      if (st != "") q = q "\n"; else if (!cont) segend()
+      cont = 0
       if (qt >= qh && st == "") inb = 1 }
     END {
       if (st != "" || inb || qt >= qh || k) { print "UNBALANCED"; exit }
-      printf "%s", out
-      n = split(out, L, "\n")
-      for (j = 1; j <= n; j++) if (tolower(L[j]) ~ ENVIRON["RE"] || L[j] ~ /(^|[;&|(`{!])[[:space:]]*\.\//) { printf "%s", body; exit } }'
+      segend(); printf "%s\036%s%s", out, fed, run ? body : "" }' <<<"$1"
 }
 CONV='^[[:space:]]*((feat|fix|refactor|docs|test|chore|perf|build|ci|style|revert)(\([^)]+\))?!?: |Merge |Revert "|(fixup|squash|amend)! |\$)'
 
@@ -180,9 +185,7 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
   # Narrowed 2026-10-29: push matches only outside quotes, so a grep pattern or echo that names it passes;
   # DROP/TRUNCATE still match quoted text because SQL arrives quoted.
   # Revised 2026-12-20: every recursive delete is blocked and sent to scripts/scrub.py, which judges the expanded
-  # path (the hook sees $S/x, not where it points). A delete counts when it is code: outside quotes on $UNQUOTED;
-  # for a multi-line Bash command, in code_view (multi-line quotes, comments and heredoc bodies no interpreter reads
-  # dropped); under an interpreter (bash -c, python -c, a heredoc it reads), in the raw text after it.
+  # path (the hook sees $S/x, not where it points).
   # ponytail: a delete inside a script file the command runs by path is not seen; the classifier is the backstop.
   # Cases live in guard.test.sh.
   # The background push block also leaves to the classifier: git aliases (alias.*), eval, sh -c, a quoted "git".
@@ -205,21 +208,15 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
     echo "Blocked by guard hook: command matches a destructive pattern (git push --force / DROP|TRUNCATE). If this is truly intended, run it yourself in the terminal." >&2
     exit 2
   fi
-  p=$P; delre; DELRM=$RM DELFIND=$FD DELRE="$RM|$FD"
   DEL=; delseg "$UNQUOTED" && DEL=1
-  if [ "$TOOL" = Bash ]; then
-    p=$PQ; delre; DELRAW="$RM|$FD|shutil\.rmtree|rmtree\(|(^|[^a-z0-9_])rm(dir)?(sync)?\([^;]*recursive|removedirs\(|directory\]::delete\("
-    if [[ $CMD == *$'\n'* ]]; then
-      # awk starts only here: a multi-line command whose text names a delete. UNBALANCED keeps the verdict on $UNQUOTED.
-      if [ -n "$DEL" ] || mi "$DELRAW" "$CMD" "$DELPRE"; then
-        CODE=$(code_view "$CMD")
-        if [ "$CODE" != UNBALANCED ]; then
-          DEL=; delseg "$CODE" && DEL=1
-          [ -z "$DEL" ] && { mi "$INTERPW" "$CODE" || mi "$INTERPV" "$CMD"; } && mi "$DELRAW" "$CMD" "$DELPRE" && DEL=1
-        fi
-      fi
-    elif [ -z "$DEL" ] && { mi "$INTERPW" "$UNQUOTED" || mi "$INTERPV" "$CMD"; }; then
-      mi "($INTERPW|$INTERPV).*($DELRAW)" "$CMD" && DEL=1
+  # Bash: $UNQUOTED drops $( ) inside double quotes and code an interpreter reads, and keeps a multi-line quote.
+  # code_view fixes all three; awk starts only when the text, quotes blanked, names a delete. UNBALANCED keeps the verdict.
+  NOQ=${CMD//[\"\']/ }
+  if [ "$TOOL" = Bash ] && { [ -z "$DEL" ] || [[ $CMD == *$'\n'* ]]; } && mi "$DELRE|$DELAPI" "$NOQ" "$DELPRE"; then
+    CODE=$(code_view "$CMD")
+    if [ "$CODE" != UNBALANCED ]; then
+      FED=${CODE#*$'\036'}; FED=${FED//[\"\']/ }
+      DEL=; { delseg "${CODE%%$'\036'*}"$'\n'"$FED" || mi "$DELAPI" "$FED" "$DELPRE"; } && DEL=1
     fi
   fi
   if [ -n "$DEL" ]; then

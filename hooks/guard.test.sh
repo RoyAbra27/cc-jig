@@ -3,12 +3,12 @@
 GUARD="${GUARD:-$(dirname "${BASH_SOURCE[0]}")/guard.sh}"
 FAIL=0
 
-check() {
-  local want="$1" cmd="$2" got
-  jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>/dev/null
+check() { # want cmd [tool, default Bash]
+  local want="$1" cmd="$2" tool="${3:-Bash}" got
+  jq -n --arg c "$cmd" --arg t "$tool" '{tool_name: $t, tool_input: {command: $c}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>/dev/null
   got=$?
   if [ "$got" -ne "$want" ]; then
-    echo "FAIL (want $want, got $got): $cmd"
+    echo "FAIL $tool (want $want, got $got): $cmd"
     FAIL=1
   fi
 }
@@ -192,12 +192,6 @@ check 0 'git push --follow-tags origin feat'
 check 0 'rm -f file.txt'
 
 # Every recursive delete goes to scripts/scrub.py; text that only names one passes (2026-12-20)
-check_ps() {
-  local want="$1" cmd="$2" got
-  jq -n --arg c "$cmd" '{tool_name: "PowerShell", tool_input: {command: $c}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>/dev/null
-  got=$?
-  [ "$got" -eq "$want" ] || { echo "FAIL ps (want $want, got $got): $cmd"; FAIL=1; }
-}
 check 2 'rm -r build'
 check 2 'rm -R build'
 check 2 'rm --recursive build'
@@ -232,10 +226,15 @@ check 2 $'echo "a\nb"\nrm -r build'
 check 2 $'bash <<\'EOF\'\r\nrm -rf build\r\nEOF\r'
 # An open heredoc or quote at the end keeps the verdict on the text
 check 2 $'cat > n.md <<EOF\nrm -rf x'
-check_ps 2 'Remove-Item x -Recurse -Force'
-check_ps 2 'Remove-Item x -Rec'
-check_ps 2 'ri x -r'
-check_ps 2 'rm -r x'
+# $( ) inside double quotes runs; quoted code an interpreter reads counts, across lines too
+check 2 'echo "$(rm -rf x)"'
+check 2 'X="$(rm -rf x)"'
+check 2 $'python -c "\nimport shutil\nshutil.rmtree(\'x\')\n"'
+check 2 $'"$PY" - <<\'EOF\'\nimport shutil; shutil.rmtree(\'x\')\nEOF'
+check 2 'Remove-Item x -Recurse -Force' PowerShell
+check 2 'Remove-Item x -Rec' PowerShell
+check 2 'ri x -r' PowerShell
+check 2 'rm -r x' PowerShell
 check 0 'python ~/.claude/scripts/scrub.py build'
 check 0 'rm a b'
 check 0 'rm --force x.txt'
@@ -248,7 +247,16 @@ check 0 "grep -c 'rm -rf' x && python y.py"
 check 0 'echo "rm -r x"'
 check 0 'echo "never rm -r here" && python x.py'
 check 0 'grep -n "shutil.rmtree" s.py && python s.py'
+# Replay 2026-12-20: an interpreter elsewhere in the command doesn't make other text code
+check 0 'python x.py && git rm -q -r --cached x'
+check 0 $'git commit -q -m "fix: bash 3.2 safe; rm -fr at the start"\nbash t.test.sh'
+check 0 $'t() { bash g.sh; }\nt \'rm -rf x\''
+check 0 $'cat >> n.md <<\'EOF\'\nnever rm -rf\nEOF\ngit commit -m "docs: bash"'
 check 0 'git commit -m "docs: run bash, never rm -r"'
+# Replay row 27: a value stored in a variable is code when the command also runs an interpreter, like a heredoc body
+check 2 $'clean=\'find /w -name c -exec rm -rf {} +\'\ndocker exec c sh -c "$clean"'
+check 2 'X="rm -rf build"; bash -c "$X"'
+check 0 'MSG="docs: never rm -rf"; git commit -m "$MSG"'
 check 0 'rm -r .superpowers/sdd/plan-1'
 check 0 $'cat >> notes.md <<\'EOF\'\nnever rm -rf here\nEOF'
 check 0 $'cat >> notes.md <<\'EOF\'\r\nnever rm -rf here\r\nEOF\r'
@@ -256,10 +264,10 @@ check 0 $'git commit -F - <<\'EOF\'\nfix: x\n\nstop using rm -rf\nEOF'
 check 0 $'git commit -m "$(cat <<\'EOF\'\nfix: x\n\nrm -rf text\nEOF\n)"'
 check 0 $'git commit -m "fix: x\n\nrm -rf note"'
 check 0 $'git commit -F - <<\'EOF\'\ndocs: note\n\nbash scripts/x.sh no longer runs rm -r\nEOF'
-check_ps 0 'Remove-Item foo.txt -ErrorAction SilentlyContinue'
-check_ps 0 'Remove-Item -LiteralPath foo.txt'
-check_ps 0 'Remove-Item foo.txt -Force'
-check_ps 0 'del foo.txt -Force'
+check 0 'Remove-Item foo.txt -ErrorAction SilentlyContinue' PowerShell
+check 0 'Remove-Item -LiteralPath foo.txt' PowerShell
+check 0 'Remove-Item foo.txt -Force' PowerShell
+check 0 'del foo.txt -Force' PowerShell
 M=$(jq -n '{tool_name: "Bash", tool_input: {command: "rm -r build"}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>&1 >/dev/null)
 [[ $M == *scripts/scrub.py* ]] || { echo "FAIL delete block does not name scripts/scrub.py"; FAIL=1; }
 
