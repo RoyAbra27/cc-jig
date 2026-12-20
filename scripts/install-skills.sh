@@ -93,6 +93,7 @@ CATALOG=(
   "subagent-driven-development|run a plan task by task with subagents (superpowers)|$sk obra/superpowers --skill subagent-driven-development ${T[*]}"
   "android-material3-design-system|Material 3 theming for Android|$sk krutikJain/android-agent-skills --skill android-material3-design-system ${T[*]}"
   "android-viewsystem-foundations|XML layouts, Fragments, classic Android UI|$sk krutikJain/android-agent-skills --skill android-viewsystem-foundations ${T[*]}"
+  "copywriting|English marketing page copy (marketingskills)|$sk coreyhaines31/marketingskills --skill copywriting ${T[*]}"
 )
 
 SELECT="" DRY=0 UPDATE=0

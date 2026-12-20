@@ -15,6 +15,7 @@ When a situation below applies, use the listed skill or agent and say so in one 
 | Security question, focused vuln review, "pen test", "security audit" of a codebase | suggest `/security-audit` (user-invoked; Cloudflare, token heavy); `/security-review` for just the pending diff |
 | Architecture or flow diagram, ERD, sequence, or a one-page explainer to share | `archify` |
 | Redesign or improve a website, landing page or web dashboard, Android app UX/UI, or a new marketing page | `frontend-flow` (chains impeccable, unslop, mobile MCP); not impeccable or unslop directly |
+| Write or rewrite English marketing copy (landing page, headlines, CTAs) | `copywriting`; the project's PRODUCT.md wins over its eyebrow templates; Hebrew: `hebrew-copywriter` agent (added 2026-12-20) |
 | "Improve the architecture", find refactor/deepening opportunities across a repo | `/improve-codebase-architecture` (user-invoked) |
 | "Grill me", walk a design's open decisions one by one with a recommended answer each; recording domain terms or an ADR while designing | `grilling`; `domain-modeling` (both also called by improve-codebase-architecture) (added 2026-12-06) |
 | Steps only the user can do (cloud console, secrets, CI setup, cutover) | `wizard` to generate a guided bash script, instead of a long prose checklist |
