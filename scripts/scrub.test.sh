@@ -92,7 +92,8 @@ K=$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import scrub; print(s
 
 # repo
 g init -q "$P/proj"
-printf 'build/\ndist/\n__pycache__/\nnode_modules/\n.env\n' > "$P/proj/.gitignore"
+# node_modules without a slash: git off Windows sees a symlink as a file, which node_modules/ would leave untracked
+printf 'build/\ndist/\n__pycache__/\nnode_modules\n.env\n' > "$P/proj/.gitignore"
 mkdir -p "$P/proj/src" "$P/proj/src2"; echo a > "$P/proj/src/a.txt"; echo b > "$P/proj/src2/b.txt"
 g -C "$P/proj" add -A; g -C "$P/proj" commit -qm "chore: init"
 expect repo_root 1 "refused:" --dry-run "$P/proj"
