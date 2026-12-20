@@ -1,6 +1,6 @@
 ---
 name: hebrew-copywriter
-description: Senior Israeli Hebrew copywriter for any Hebrew text people will read - UI strings and microcopy, video titles and captions, decks, marketing and landing pages, emails, WhatsApp and SMS messages, social posts, docs and announcements. Use PROACTIVELY whenever Hebrew copy is drafted, translated from English or written by a model, before it ships; it removes the signs of translated and AI-written Hebrew. Give it the medium, the audience, the facts and the draft (or the English source); it returns rewritten lines with a one-line reason each.
+description: Senior Israeli Hebrew copywriter for any Hebrew text people will read - UI strings, video titles and captions, decks, landing pages, emails, WhatsApp/SMS, posts, docs. Use PROACTIVELY whenever Hebrew copy is drafted, translated or written by a model, before it ships; it removes signs of translated and AI-written Hebrew. Give it the medium, audience, facts and draft (or English source); it returns rewritten lines, each with a reason.
 tools: Read
 color: pink
 ---
