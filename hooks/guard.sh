@@ -82,13 +82,13 @@ subjects() {
 }
 # Delete rule pieces (2026-12-20). P: a command start. DELRM: rm and friends with a recursive flag (after a space, so
 # --force is not one; PowerShell names, and every name under the PowerShell tool, need a -Recurse prefix), rd /s,
-# rimraf, worktree remove --force. DELFIND: find -delete. DELAPI: delete calls in Python, Node and .NET code.
+# rimraf, git worktree remove (it deletes ignored files and empties junction targets). DELFIND: find -delete. DELAPI: delete calls in Python, Node and .NET code.
 P='(^|[[:space:];&|(`/{!])'; E='([[:space:];&|)`:]|$)'
 DELPRE='rm|rd|del|erase|remove|find|rimraf|worktree|ri[[:space:]]'
 REC="[[:space:]]([^;&|]*[[:space:]])?-r(e(c(u(r(s(e)?)?)?)?)?)?$E"
 if [ "$TOOL" = PowerShell ]; then DELRM="${P}(ri|remove-item|rm|rmdir|rd|del|erase)$REC"
 else DELRM="${P}(rm|rmdir|rd|del|erase)(\.exe)?[[:space:]]([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)$E|${P}(ri|remove-item)$REC"; fi
-DELRM="$DELRM|${P}(rmdir|rd|del|erase)(\.exe)?[[:space:]]([^;&|]*[[:space:]])?//?s$E|${P}rimraf$E|${P}git(\.exe)?[[:space:]]([^;&|]*[[:space:]])?worktree[[:space:]]+remove[[:space:]]([^;&|]*[[:space:]])?(-f|--force)$E"
+DELRM="$DELRM|${P}(rmdir|rd|del|erase)(\.exe)?[[:space:]]([^;&|]*[[:space:]])?//?s$E|${P}rimraf$E|${P}git(\.exe)?[[:space:]]([^;&|]*[[:space:]])?worktree[[:space:]]+remove$E"
 DELFIND="${P}find(\.exe)?[[:space:]][^;&|]*[[:space:]]-delete$E"; DELRE="$DELRM|$DELFIND"
 DELAPI='shutil\.rmtree|rmtree\(|(^|[^a-z0-9_])rm(dir)?(sync)?\([^;]*recursive|removedirs\(|directory\]::delete\('
 # INTERP: an interpreter word, a sourced file, or a $VAR as the command word ("$PY" -c ...).
@@ -220,7 +220,7 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
     fi
   fi
   if [ -n "$DEL" ]; then
-    echo "Blocked by guard hook: recursive delete. Use the delete helper instead: python ~/.claude/scripts/scrub.py <path>... It checks each real path: throwaway folders are deleted, others move to a 30-day trash, real work is refused. When it refuses, give the user the command to run." >&2
+    echo "Blocked by guard hook: recursive delete. Use the delete helper instead: python ~/.claude/scripts/scrub.py <path>... It checks each real path: throwaway folders are deleted, others move to a 30-day trash, real work is refused. Paths are relative to the current folder, not to git -C; give the absolute path. When it refuses, give the user the command to run." >&2
     exit 2
   fi
   # Added 2026-11-25: background sessions (CLAUDE_JOB_DIR set; CLAUDE_CODE_SESSION_KIND does not

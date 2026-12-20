@@ -203,6 +203,9 @@ check 2 'find . -name x -exec rm -r {} +'
 check 2 'npx rimraf build'
 check 2 'git worktree remove --force wt'
 check 2 'git worktree remove -f wt'
+check 2 'git worktree remove wt'
+check 2 'git -C repo worktree remove wt'
+check 2 'git worktree remove "$W"'
 check 2 'git rm -rf x'
 check 2 'git rm -r x && rm -r y'
 check 2 'bash -c "rm -rf x"'
@@ -217,6 +220,8 @@ check 2 "\"\$PY\" -c \"import shutil; shutil.rmtree('x')\""
 check 2 "\"C:/Program Files/Python312/python.exe\" -c \"import shutil; shutil.rmtree('x')\""
 check 2 $'bash <<\'EOF\'\nrm -rf build\nEOF'
 check 2 $'python - <<\'EOF\'\nimport shutil; shutil.rmtree(\'x\')\nEOF'
+# Accepted false positive: an interpreter's heredoc is code, so one that only prints the words blocks too
+check 2 $'python - <<\'EOF\'\nprint("git worktree remove")\nEOF'
 check 2 $'cat > x.sh <<\'EOF\'\nrm -rf build\nEOF\nbash x.sh'
 check 2 $'cat > x.sh <<\'EOF\'\nrm -rf build\nEOF\nsource x.sh'
 check 2 $'cat > x.sh <<\'EOF\'\nrm -rf build\nEOF\n./x.sh'
@@ -238,7 +243,10 @@ check 2 'rm -r x' PowerShell
 check 0 'python ~/.claude/scripts/scrub.py build'
 check 0 'rm a b'
 check 0 'rm --force x.txt'
-check 0 'git worktree remove wt'
+check 0 'git worktree prune'
+check 0 'git worktree list'
+check 0 'git commit -m "docs: git worktree remove x"'
+check 0 'grep -n "worktree remove" f'
 check 0 'git rm -r --cached node_modules'
 check 0 'git -C repo rm -r old'
 check 0 'find . -name "*.pyc" -delete'
@@ -270,6 +278,8 @@ check 0 'Remove-Item foo.txt -Force' PowerShell
 check 0 'del foo.txt -Force' PowerShell
 M=$(jq -n '{tool_name: "Bash", tool_input: {command: "rm -r build"}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>&1 >/dev/null)
 [[ $M == *scripts/scrub.py* ]] || { echo "FAIL delete block does not name scripts/scrub.py"; FAIL=1; }
+M=$(jq -n '{tool_name: "Bash", tool_input: {command: "git -C r worktree remove wt"}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>&1 >/dev/null)
+[[ $M == *"not to git -C"* ]] || { echo "FAIL worktree block does not say paths ignore git -C"; FAIL=1; }
 
 # More background push and PR forms
 check_bg 2 '(git push)'

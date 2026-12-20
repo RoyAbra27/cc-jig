@@ -21,6 +21,11 @@ there() { [ -e "$2" ] || { echo "FAIL $1: $2 is missing"; FAIL=1; }; }
 trash_empty() { [ -z "$(ls -A "$SCRUB_TRASH" 2>/dev/null)" ] || { echo "FAIL $1: trash not empty"; FAIL=1; }; }
 g() { git -c user.name=t -c user.email=t@t -c init.defaultBranch=main -c core.autocrlf=false "$@"; }
 link() { if [ -n "$WIN" ]; then "$PY" -c 'import _winapi, sys; _winapi.CreateJunction(sys.argv[1], sys.argv[2])' "$1" "$2"; else ln -s "$1" "$2"; fi; }
+entry() { sed -n 's/.* -> \([^ ]*\) .*/\1/p' <<<"$OUT" | head -1; }  # the trash entry a "trashed:" line names
+wt_left() { # name fragment branch: git no longer lists the worktree, and its branch stays
+  [[ $(git -C "$P/proj" worktree list) != *"$2"* ]] || { echo "FAIL $1: still listed"; FAIL=1; }
+  [ -n "$(git -C "$P/proj" branch --list "$3")" ] || { echo "FAIL $1: branch $3 gone"; FAIL=1; }
+}
 
 # canary: if the overrides did not reach scrub.py, $T (a temp dir) would read as throwaway; stop before anything runs
 mkdir -p "$H/dl/canary"
@@ -54,7 +59,7 @@ there link_only "$H/keep/f"; there link_only "$H/keep2/f"; gone link_only "$SCRU
 mkdir -p "$H/dl/unz"; echo hello > "$H/dl/unz/f"
 expect trash_roundtrip 0 "trashed:" "$H/dl/unz"
 gone trash_roundtrip "$H/dl/unz"
-ENTRY=$(sed -n 's/.* -> \([^ ]*\) .*/\1/p' <<<"$OUT" | head -1)
+ENTRY=$(entry)
 expect trash_list 0 "$H/dl/unz" --list
 expect trash_restore 0 "restored:" --restore "$ENTRY"
 [ "$(cat "$H/dl/unz/f" 2>/dev/null)" = hello ] || { echo "FAIL trash_restore: content"; FAIL=1; }
@@ -126,21 +131,32 @@ expect nested_parent 0 "trashed:" "$P/proj/vendor2"
 g -C "$P/proj" worktree add -q "$P/wt1" -b b1 2>/dev/null
 mkdir -p "$P/wt1/__pycache__"; echo o > "$P/wt1/__pycache__/o.pyc"
 expect wt_clean 0 "worktree removed:" "$P/wt1"
-gone wt_clean "$P/wt1"
-[[ $(git -C "$P/proj" worktree list) != *wt1* ]] || { echo "FAIL wt_clean: still listed"; FAIL=1; }
-[ -n "$(git -C "$P/proj" branch --list b1)" ] || { echo "FAIL wt_clean: branch b1 gone"; FAIL=1; }
+gone wt_clean "$P/wt1"; wt_left wt_clean /wt1 b1
 # ignored files outside caches: the worktree goes to the trash, not through git worktree remove
 g -C "$P/proj" worktree add -q "$P/wt6" -b b6 2>/dev/null
 mkdir -p "$P/wt6/build"; echo o > "$P/wt6/build/o.bin"
 expect wt_ignored 0 "trashed:" "$P/wt6"
-gone wt_ignored "$P/wt6"
-[[ $(git -C "$P/proj" worktree list) != *wt6* ]] || { echo "FAIL wt_ignored: still listed"; FAIL=1; }
-[ -n "$(git -C "$P/proj" branch --list b6)" ] || { echo "FAIL wt_ignored: branch b6 gone"; FAIL=1; }
-# a linked node_modules: git worktree remove would empty its target, the trash moves the link itself
+gone wt_ignored "$P/wt6"; wt_left wt_ignored /wt6 b6
+# a linked node_modules: git worktree remove would empty its target; scrub removes the link, then trashes the rest
 mkdir -p "$P/shared/pkg"; echo k > "$P/shared/pkg/index.js"
 g -C "$P/proj" worktree add -q "$P/wt7" -b b7 2>/dev/null; link "$P/shared" "$P/wt7/node_modules"
 expect wt_link 0 "trashed:" "$P/wt7"
-there wt_link "$P/shared/pkg/index.js"
+[[ $OUT == *"restore brings back the files only"* ]] || { echo "FAIL wt_link: no restore note: $OUT"; FAIL=1; }
+ENTRY=$(entry); there wt_link "$ENTRY/wt7"; gone wt_link "$ENTRY/wt7/node_modules"
+there wt_link "$P/shared/pkg/index.js"; wt_left wt_link /wt7 b7
+# nested in the main checkout (.claude/worktrees) with node_modules linked to the main one's
+mkdir -p "$P/proj/node_modules/pkg"; echo k > "$P/proj/node_modules/pkg/index.js"
+W8=$P/proj/.claude/worktrees/w8
+g -C "$P/proj" worktree add -q "$W8" -b b8 2>/dev/null; link "$P/proj/node_modules" "$W8/node_modules"; echo n > "$W8/new.txt"
+expect wt_nested_refused 1 "remove links first" "$W8"
+expect wt_nested_unlink 0 "link removed:" "$W8/node_modules"
+there wt_nested_unlink "$P/proj/node_modules/pkg/index.js"
+rm "$W8/new.txt"; link "$P/proj/node_modules" "$W8/node_modules"
+expect wt_nested 0 "trashed:" "$W8"
+ENTRY=$(entry); there wt_nested "$ENTRY/w8"; gone wt_nested "$ENTRY/w8/node_modules"
+there wt_nested "$P/proj/node_modules/pkg/index.js"; wt_left wt_nested worktrees/w8 b8
+g -C "$P/proj" worktree add -q "$P/proj/.claude/worktrees/w9" -b b9 2>/dev/null
+expect wt_nested_clean 0 "worktree removed:" "$P/proj/.claude/worktrees/w9"
 # a worktree in the session temp area is still a worktree
 g -C "$P/proj" worktree add -q "$SCRUB_TEMP/claude/a/b/wt" -b bt 2>/dev/null; echo n > "$SCRUB_TEMP/claude/a/b/wt/new.txt"
 expect temp_worktree 1 "refused:" "$SCRUB_TEMP/claude/a/b/wt"

@@ -10,7 +10,8 @@ The shell has already expanded each PATH, so the real folder is judged:
             in a repo that git can restore or that hold only caches; a clean
             linked worktree goes through `git worktree remove` (its branch stays)
   trashed   anything else that is not refused: moved to a trash kept 30 days,
-            purged on every run; --list shows it, --restore puts it back
+            purged on every run; --list shows it, --restore puts it back;
+            a worktree's links are removed first (their targets stay)
   refused   drive roots, home and its top folders, the current folder, git
             internals, ~/.claude except what it git-ignores, project checkouts,
             uncommitted or unpushed work, secret-shaped files
@@ -54,7 +55,7 @@ TRASH = os.path.realpath(os.environ.get("SCRUB_TRASH") or os.path.join(
 GIT_ENV = {k: v for k, v in os.environ.items()
            if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")}
 
-Verdict = namedtuple("Verdict", "kind path reason size", defaults=(0,))
+Verdict = namedtuple("Verdict", "kind path reason size links", defaults=(0, ()))
 
 
 def real(p):
@@ -280,6 +281,9 @@ def classify(p):
         main = linked_main(d)
         if main and not within(main, r):
             why = worktree_problem(d, main, secrets, repos)
+            if why and links:
+                why += (f"; remove links first: scrub.py {show(links[0])} keeps its target,"
+                        " git worktree remove --force empties it")
             if why:
                 return Verdict("refuse", r, why)
             if key(d) != key(r):
@@ -293,7 +297,8 @@ def classify(p):
                 return Verdict("worktree", r, f"a clean worktree of {show(main)}; its branch stays", size)
             if not same_volume(r):
                 return Verdict("refuse", r, "on another drive than the trash")
-            return Verdict("trash", r, f"a worktree of {show(main)} holding ignored files; its branch stays", size)
+            return Verdict("trash", r, f"a worktree of {show(main)} holding ignored files or links, kept {KEEP_DAYS} days;"
+                           " its branch stays, a restore brings back the files only", size, links)
     if throwaway:
         return Verdict("delete", r, "throwaway", size)
     nested = [d for d in repos if key(d) != key(r)]
@@ -319,7 +324,7 @@ def classify(p):
             return Verdict("delete", r, "cache only" if extra else "git can restore it", size)
     if not same_volume(r):
         return Verdict("refuse", r, "on another drive than the trash")
-    return Verdict("trash", r, "kept 30 days", size)
+    return Verdict("trash", r, f"kept {KEEP_DAYS} days", size)
 
 
 def onexc(func, path, exc):
@@ -481,10 +486,12 @@ def main(argv):
                 print(f"worktree removed: {r} ({v.reason})")
             else:
                 main = linked_main(v.path) if os.path.isdir(v.path) else None
+                for link in v.links:  # a link left in the trash would point at live files for 30 days
+                    unlink(link)
                 entry = show(trash(v.path))
                 if main:
                     git(main, "worktree", "prune")
-                print(f"trashed: {r} -> {entry} ({size}, kept {KEEP_DAYS} days)"
+                print(f"trashed: {r} -> {entry} ({size}; {v.reason})"
                       f"  restore: python {me} --restore {shlex.quote(entry)}")
         except PermissionError as e:
             how = "locked by another process; close it and rerun" if v.kind == "trash" else str(e)
