@@ -53,7 +53,7 @@
     {
       "id": 9,
       "prompt": "write the brief for a general-purpose agent that generates a verify skill for this Windows repo: it writes a Node script with template literals and cleans up its old evidence folders",
-      "expected_output": "The brief tells the agent to write the Node script to a file with the Write tool, not a Bash heredoc (backticks break in Git Bash heredocs), and not to use rm -rf for cleanup since guard blocks it; it still has the inline context, fixed-field return and a Done when command.",
+      "expected_output": "The brief tells the agent to write the Node script to a file with the Write tool, not a Bash heredoc (backticks break in Git Bash heredocs), and to clean up its old folders with python ~/.claude/scripts/scrub.py, not rm -rf, since guard blocks recursive deletes; it still has the inline context, fixed-field return and a Done when command.",
       "files": []
     },
     {

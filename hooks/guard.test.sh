@@ -191,6 +191,78 @@ check 0 'git push -u origin feat'
 check 0 'git push --follow-tags origin feat'
 check 0 'rm -f file.txt'
 
+# Every recursive delete goes to scripts/scrub.py; text that only names one passes (2026-12-20)
+check_ps() {
+  local want="$1" cmd="$2" got
+  jq -n --arg c "$cmd" '{tool_name: "PowerShell", tool_input: {command: $c}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>/dev/null
+  got=$?
+  [ "$got" -eq "$want" ] || { echo "FAIL ps (want $want, got $got): $cmd"; FAIL=1; }
+}
+check 2 'rm -r build'
+check 2 'rm -R build'
+check 2 'rm --recursive build'
+check 2 'rm -r -- build'
+check 2 'find build -delete'
+check 2 'find . -type f -delete'
+check 2 "find . -name '*' -delete"
+check 2 'find . -name x -exec rm -r {} +'
+check 2 'npx rimraf build'
+check 2 'git worktree remove --force wt'
+check 2 'git worktree remove -f wt'
+check 2 'git rm -rf x'
+check 2 'git rm -r x && rm -r y'
+check 2 'bash -c "rm -rf x"'
+check 2 "sh -c 'rm -r x'"
+check 2 'eval "rm -rf x"'
+check 2 'cmd //c "rd /s /q x"'
+check 2 'cmd //c rd /s /q x'
+check 2 "python -c \"import shutil; shutil.rmtree('x')\""
+check 2 "node -e \"require('fs').rmSync('x',{recursive:true})\""
+check 2 'node -e "require(\"fs/promises\").rm(\"x\",{recursive:true})"'
+check 2 "\"\$PY\" -c \"import shutil; shutil.rmtree('x')\""
+check 2 "\"C:/Program Files/Python312/python.exe\" -c \"import shutil; shutil.rmtree('x')\""
+check 2 $'bash <<\'EOF\'\nrm -rf build\nEOF'
+check 2 $'python - <<\'EOF\'\nimport shutil; shutil.rmtree(\'x\')\nEOF'
+check 2 $'cat > x.sh <<\'EOF\'\nrm -rf build\nEOF\nbash x.sh'
+check 2 $'cat > x.sh <<\'EOF\'\nrm -rf build\nEOF\nsource x.sh'
+check 2 $'cat > x.sh <<\'EOF\'\nrm -rf build\nEOF\n./x.sh'
+check 2 $'# don\'t\nrm -rf build\necho \'x\''
+check 2 $'x=$((1<<3))\nrm -r build'
+check 2 $'echo "a\nb"\nrm -r build'
+check 2 $'bash <<\'EOF\'\r\nrm -rf build\r\nEOF\r'
+# An open heredoc or quote at the end keeps the verdict on the text
+check 2 $'cat > n.md <<EOF\nrm -rf x'
+check_ps 2 'Remove-Item x -Recurse -Force'
+check_ps 2 'Remove-Item x -Rec'
+check_ps 2 'ri x -r'
+check_ps 2 'rm -r x'
+check 0 'python ~/.claude/scripts/scrub.py build'
+check 0 'rm a b'
+check 0 'rm --force x.txt'
+check 0 'git worktree remove wt'
+check 0 'git rm -r --cached node_modules'
+check 0 'git -C repo rm -r old'
+check 0 'find . -name "*.pyc" -delete'
+check 0 'find . -type d -empty -delete'
+check 0 "grep -c 'rm -rf' x && python y.py"
+check 0 'echo "rm -r x"'
+check 0 'echo "never rm -r here" && python x.py'
+check 0 'grep -n "shutil.rmtree" s.py && python s.py'
+check 0 'git commit -m "docs: run bash, never rm -r"'
+check 0 'rm -r .superpowers/sdd/plan-1'
+check 0 $'cat >> notes.md <<\'EOF\'\nnever rm -rf here\nEOF'
+check 0 $'cat >> notes.md <<\'EOF\'\r\nnever rm -rf here\r\nEOF\r'
+check 0 $'git commit -F - <<\'EOF\'\nfix: x\n\nstop using rm -rf\nEOF'
+check 0 $'git commit -m "$(cat <<\'EOF\'\nfix: x\n\nrm -rf text\nEOF\n)"'
+check 0 $'git commit -m "fix: x\n\nrm -rf note"'
+check 0 $'git commit -F - <<\'EOF\'\ndocs: note\n\nbash scripts/x.sh no longer runs rm -r\nEOF'
+check_ps 0 'Remove-Item foo.txt -ErrorAction SilentlyContinue'
+check_ps 0 'Remove-Item -LiteralPath foo.txt'
+check_ps 0 'Remove-Item foo.txt -Force'
+check_ps 0 'del foo.txt -Force'
+M=$(jq -n '{tool_name: "Bash", tool_input: {command: "rm -r build"}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>&1 >/dev/null)
+[[ $M == *scripts/scrub.py* ]] || { echo "FAIL delete block does not name scripts/scrub.py"; FAIL=1; }
+
 # More background push and PR forms
 check_bg 2 '(git push)'
 check_bg 2 'git.exe push origin x'

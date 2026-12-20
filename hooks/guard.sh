@@ -80,6 +80,92 @@ subjects() {
       if (opener(M, $0) || (READS && opener($0, $0))) { body = 1; msg = READS; keep = tr && !READS; got = 0; cand = ""; script = 0 }
       else if (READS) want = 1 }'
 }
+# Delete rule pieces (2026-12-20). P: a command start; PQ also after a quote, for code an interpreter reads raw.
+P='(^|[[:space:];&|(`/{!])'; PQ='(^|[[:space:];&|(`/{!"'"'"'])'; E='([[:space:];&|)`:]|$)'
+DELPRE='rm|rd|del|erase|remove|find|rimraf|worktree|ri[[:space:]]'
+INTERPW='(^|[[:space:];&|(`/{!])(bash|sh|zsh|dash|ksh|eval|python[0-9.]*|py|node|deno|bun|pwsh|powershell|cmd|wsl|perl|ruby|source)(\.exe)?([[:space:];&|)`]|$)|(^|[;&|(`{!])[[:space:]]*\.[[:space:]]'
+INTERPV='(^|[;&|(`{!])[[:space:]]*"?\$\{?[a-z_][a-z0-9_]*\}?"?[[:space:]]|"[^"]*[/\\](python[0-9.]*|py|node|bash|sh|pwsh|powershell)(\.exe)?"'
+ALLPAT='[[:space:]]-(i?name|i?path|i?wholename|i?regex)[[:space:]]+["'"'"']?(\*|\.\*|\./\*|\*/\*)["'"'"']?([[:space:];&|)]|$)'
+# delre: with $p as the command start, RM = rm and friends with a recursive flag (after a space, so --force is not one;
+# PowerShell names, and every name under the PowerShell tool, need a -Recurse prefix), rd /s, rimraf, worktree remove
+# --force; FD = find -delete.
+delre() {
+  local rec="[[:space:]]([^;&|]*[[:space:]])?-r(e(c(u(r(s(e)?)?)?)?)?)?$E"
+  if [ "$TOOL" = PowerShell ]; then RM="${p}(ri|remove-item|rm|rmdir|rd|del|erase)$rec"
+  else RM="${p}(rm|rmdir|rd|del|erase)(\.exe)?[[:space:]]([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)$E|${p}(ri|remove-item)$rec"; fi
+  RM="$RM|${p}(rmdir|rd|del|erase)(\.exe)?[[:space:]]([^;&|]*[[:space:]])?//?s$E|${p}rimraf$E|${p}git(\.exe)?[[:space:]]([^;&|]*[[:space:]])?worktree[[:space:]]+remove[[:space:]]([^;&|]*[[:space:]])?(-f|--force)$E"
+  FD="${p}find(\.exe)?[[:space:]][^;&|]*[[:space:]]-delete$E"
+}
+# delseg TEXT: 0 when a command in TEXT is a recursive delete. Not one: git rm without -f (git refuses to drop changed
+# files) and find -delete with a -name/-path/-regex/-empty test, unless its pattern matches everything (ALLPAT, on CMD).
+delseg() {
+  local s
+  mi "$DELRE" "$1" "$DELPRE" || return 1
+  while IFS= read -r s || [ -n "$s" ]; do
+    if mi "$DELRM" "$s"; then
+      mi '(^|[[:space:]])git(\.exe)?([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+rm[[:space:]]' "$s" \
+        && ! mi '[[:space:]](-[a-z]*f[a-z]*|--force)([[:space:]]|$)' "$s" && continue
+      return 0
+    fi
+    mi "$DELFIND" "$s" || continue
+    mi '[[:space:]]-empty([[:space:]]|$)' "$s" && continue
+    mi '[[:space:]]-(i?name|i?path|i?wholename|i?regex)([[:space:]]|$)' "$s" && ! mi "$ALLPAT" "$CMD" && continue
+    return 0
+  done <<<"${1//[;&|(\`]/$'\n'}"
+  return 1
+}
+# code_view TEXT: TEXT as bash runs it, for the delete rule. Quoted text (across lines) and comments are dropped,
+# $( ) inside double quotes is kept, heredoc bodies print only when the code runs an interpreter or a ./ script.
+# A quote, $( or heredoc still open at the end prints only UNBALANCED.
+code_view() {
+  printf '%s\n' "$1" | LC_ALL=C RE="$INTERPW" awk '
+    BEGIN { SQ = "'\''"; qh = 1 }
+    { sub(/\r$/, "") }
+    inb { t = $0; if (dash[qh]) sub(/^\t+/, "", t)
+          if (t == dl[qh]) { if (++qh > qt) { inb = 0; qh = 1; qt = 0 } } else body = body $0 "\n"
+          next }
+    { n = length($0); o = ""; i = 1
+      while (i <= n) {
+        c = substr($0, i, 1); c2 = substr($0, i, 2)
+        if (st == "S") { if (c == SQ) st = ""; i++; continue }
+        if (st == "A") { if (c == "\\") i++; else if (c == SQ) st = ""; i++; continue }
+        if (st == "D") {
+          if (c == "\\") i++
+          else if (c == "\"") st = ""
+          else if (substr($0, i, 3) == "$((") i += 2
+          else if (c2 == "$(") { ret[++k] = "D"; dep[k] = 0; st = ""; o = o "$("; i++ }
+          i++; continue }
+        if (c == "\\") { if (i == n) cont = 1; else o = o substr($0, i + 1, 1); i += 2; continue }
+        if (c == SQ) { st = "S"; i++; continue }
+        if (c == "\"") { st = "D"; i++; continue }
+        if (c2 == "$" SQ) { st = "A"; i += 2; continue }
+        if (c == "#" && (i == 1 || substr($0, i - 1, 1) ~ /[[:space:];&|(]/)) break
+        if (c2 == "((") { ar++; o = o c2; i += 2; continue }
+        if (c2 == "))" && ar) { ar--; o = o c2; i += 2; continue }
+        if (c == "(") dep[k]++
+        else if (c == ")") { if (dep[k]) dep[k]--; else if (k) st = ret[k--] }
+        else if (substr($0, i, 3) == "<<<") { o = o "<<<"; i += 3; continue }
+        else if (c2 == "<<" && !ar) {
+          i += 2; d = 0; if (substr($0, i, 1) == "-") { d = 1; i++ }
+          while (substr($0, i, 1) ~ /[ \t]/) i++
+          w = ""
+          while (i <= n) {
+            c = substr($0, i, 1)
+            if (c == SQ || c == "\"") { e = index(substr($0, i + 1), c); if (!e) e = n - i + 1; w = w substr($0, i + 1, e - 1); i += e + 1 }
+            else if (c == "\\") { w = w substr($0, i + 1, 1); i += 2 }
+            else if (c ~ /[[:space:];&|()<>]/) break
+            else { w = w c; i++ } }
+          if (w != "") { dl[++qt] = w; dash[qt] = d }
+          o = o "<<"; continue }
+        o = o c; i++ }
+      out = out o; if (!cont) out = out "\n"; cont = 0
+      if (qt >= qh && st == "") inb = 1 }
+    END {
+      if (st != "" || inb || qt >= qh || k) { print "UNBALANCED"; exit }
+      printf "%s", out
+      n = split(out, L, "\n")
+      for (j = 1; j <= n; j++) if (tolower(L[j]) ~ ENVIRON["RE"] || L[j] ~ /(^|[;&|(`{!])[[:space:]]*\.\//) { printf "%s", body; exit } }'
+}
 CONV='^[[:space:]]*((feat|fix|refactor|docs|test|chore|perf|build|ci|style|revert)(\([^)]+\))?!?: |Merge |Revert "|(fixup|squash|amend)! |\$)'
 
 # Added 2026-11-25 (U-1): STYLE_CHECKS=drop in local/choices (written by bootstrap.sh) skips the owner's
@@ -91,10 +177,14 @@ if [ -f "$HERE/../local/choices" ]; then
 fi
 
 if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
-  # Narrowed 2026-10-29: rm/push match only outside quotes, so a grep pattern or echo that
-  # names them passes; DROP/TRUNCATE still match quoted text because SQL arrives quoted.
-  # ponytail: quote stripping is per line, and `bash -c "rm -rf x"` now passes; the
-  # auto-mode classifier is the backstop. Cases live in guard.test.sh.
+  # Narrowed 2026-10-29: push matches only outside quotes, so a grep pattern or echo that names it passes;
+  # DROP/TRUNCATE still match quoted text because SQL arrives quoted.
+  # Revised 2026-12-20: every recursive delete is blocked and sent to scripts/scrub.py, which judges the expanded
+  # path (the hook sees $S/x, not where it points). A delete counts when it is code: outside quotes on $UNQUOTED;
+  # for a multi-line Bash command, in code_view (multi-line quotes, comments and heredoc bodies no interpreter reads
+  # dropped); under an interpreter (bash -c, python -c, a heredoc it reads), in the raw text after it.
+  # ponytail: a delete inside a script file the command runs by path is not seen; the classifier is the backstop.
+  # Cases live in guard.test.sh.
   # The background push block also leaves to the classifier: git aliases (alias.*), eval, sh -c, a quoted "git".
   # Revised 2026-11-25 (audit M1): both rm -rf exceptions apply only to one line with no quote, backtick or /..,
   # matched on the raw command, so a second line or a quoted target can't ride along.
@@ -104,16 +194,36 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
     *$'\n'*|*$'\r'*|*\"*|*\'*|*\`*|*/..*) ;;
     *)
       # Added 2026-11-10: SDD plan workspaces are git-ignored scratch; allow rm -rf when every target is under .superpowers/sdd/.
-      if [[ $CMD =~ ^[[:space:]]*rm[[:space:]]+-rf([[:space:]]+(\./)?\.superpowers/sdd/[A-Za-z0-9._-]+/?)+[[:space:]]*$ ]]; then exit 0; fi
+      if [[ $CMD =~ ^[[:space:]]*rm[[:space:]]+-[fF]?[rR][fF]?([[:space:]]+(\./)?\.superpowers/sdd/[A-Za-z0-9._-]+/?)+[[:space:]]*$ ]]; then exit 0; fi
       # Added 2026-11-25 (user-approved): a background session's own scratch ($CLAUDE_JOB_DIR/tmp) is disposable;
       # 4 rm -rf blocks since 11-20 were scratch cleanup. Literal variable only, so a typo can't widen it.
-      if m '^[[:space:]]*rm[[:space:]]+-rf([[:space:]]+\$\{?CLAUDE_JOB_DIR\}?/tmp/[A-Za-z0-9._-]+/?)+[[:space:]]*$' "$CMD"; then exit 0; fi ;;
+      if m '^[[:space:]]*rm[[:space:]]+-[fF]?[rR][fF]?([[:space:]]+\$\{?CLAUDE_JOB_DIR\}?/tmp/[A-Za-z0-9._-]+/?)+[[:space:]]*$' "$CMD"; then exit 0; fi ;;
   esac
-  # Widened 2026-11-25 (audit M6): split rm flags (-r -f, --recursive --force) and every force-push spelling
-  # (-uf, +refspec, --force-with-lease: the user runs any force push).
-  if mi '(^|[[:space:];&|(`/])rm[[:space:]]+-[a-z]*r[a-z]*f|(^|[[:space:];&|(`/])rm[[:space:]]+-[a-z]*f[a-z]*r|(^|[[:space:];&|(`/])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)([[:space:];&|)`]|$)|(^|[[:space:];&|(`/])rm[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*f[a-z]*|--force)[[:space:]]+([^;&|]*[[:space:]])?(-[a-z]*r[a-z]*|--recursive)([[:space:];&|)`]|$)|git[[:space:]]+push([[:space:]]+[^;&|]*)?[[:space:]](--force[a-z-]*([[:space:];&|)`]|=|$)|-[a-z]*f[a-z]*([[:space:];&|)`]|$)|\+[^[:space:];&|])' "$UNQUOTED" 'rm|push' \
+  # Widened 2026-11-25 (audit M6): every force-push spelling (-uf, +refspec, --force-with-lease: the user runs any force push).
+  if mi 'git[[:space:]]+push([[:space:]]+[^;&|]*)?[[:space:]](--force[a-z-]*([[:space:];&|)`]|=|$)|-[a-z]*f[a-z]*([[:space:];&|)`]|$)|\+[^[:space:];&|])' "$UNQUOTED" 'push' \
      || mi 'DROP[[:space:]]+(TABLE|DATABASE|SCHEMA)|TRUNCATE[[:space:]]+TABLE' "$CMD" 'DROP|TRUNCATE'; then
-    echo "Blocked by guard hook: command matches a destructive pattern (rm -rf / git push --force / DROP|TRUNCATE). If this is truly intended, run it yourself in the terminal." >&2
+    echo "Blocked by guard hook: command matches a destructive pattern (git push --force / DROP|TRUNCATE). If this is truly intended, run it yourself in the terminal." >&2
+    exit 2
+  fi
+  p=$P; delre; DELRM=$RM DELFIND=$FD DELRE="$RM|$FD"
+  DEL=; delseg "$UNQUOTED" && DEL=1
+  if [ "$TOOL" = Bash ]; then
+    p=$PQ; delre; DELRAW="$RM|$FD|shutil\.rmtree|rmtree\(|(^|[^a-z0-9_])rm(dir)?(sync)?\([^;]*recursive|removedirs\(|directory\]::delete\("
+    if [[ $CMD == *$'\n'* ]]; then
+      # awk starts only here: a multi-line command whose text names a delete. UNBALANCED keeps the verdict on $UNQUOTED.
+      if [ -n "$DEL" ] || mi "$DELRAW" "$CMD" "$DELPRE"; then
+        CODE=$(code_view "$CMD")
+        if [ "$CODE" != UNBALANCED ]; then
+          DEL=; delseg "$CODE" && DEL=1
+          [ -z "$DEL" ] && { mi "$INTERPW" "$CODE" || mi "$INTERPV" "$CMD"; } && mi "$DELRAW" "$CMD" "$DELPRE" && DEL=1
+        fi
+      fi
+    elif [ -z "$DEL" ] && { mi "$INTERPW" "$UNQUOTED" || mi "$INTERPV" "$CMD"; }; then
+      mi "($INTERPW|$INTERPV).*($DELRAW)" "$CMD" && DEL=1
+    fi
+  fi
+  if [ -n "$DEL" ]; then
+    echo "Blocked by guard hook: recursive delete. Use the delete helper instead: python ~/.claude/scripts/scrub.py <path>... It checks each real path: throwaway folders are deleted, others move to a 30-day trash, real work is refused. When it refuses, give the user the command to run." >&2
     exit 2
   fi
   # Added 2026-11-25: background sessions (CLAUDE_JOB_DIR set; CLAUDE_CODE_SESSION_KIND does not
