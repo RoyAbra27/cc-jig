@@ -4,7 +4,7 @@
 cd "$(dirname "$0")"
 PY=$(command -v python || command -v python3)
 S="$PWD/scrub.py"
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+T=$(cd "$(mktemp -d)" && pwd -P); trap 'rm -rf "$T"' EXIT  # -P: scrub prints resolved paths (macOS /var is /private/var)
 WIN=; [[ $OSTYPE == msys* || $OSTYPE == cygwin* ]] && WIN=1 && T=$(cygpath -m "$T") && S=$(cygpath -m "$S")
 export SCRUB_TEMP="$T/temp" SCRUB_HOME="$T/home" SCRUB_TRASH="$T/trash"
 H=$SCRUB_HOME P=$SCRUB_HOME/p
@@ -187,7 +187,7 @@ expect missing 0 "skipped:" "$H/dl/nope"
 # purge: entries older than 30 days go on the next run, younger ones stay
 for e in 20000101-000000-old:31 20000101-000000-young:29; do
   n=${e%%:*}; mkdir -p "$SCRUB_TRASH/$n/x"; echo "$H/x" > "$SCRUB_TRASH/$n/.scrub-origin"
-  touch -d "${e##*:} days ago" "$SCRUB_TRASH/$n/.scrub-origin"
+  "$PY" -c 'import os,sys,time; t=time.time()-int(sys.argv[1])*86400; os.utime(sys.argv[2],(t,t))' "${e##*:}" "$SCRUB_TRASH/$n/.scrub-origin"
 done
 run "$SCRUB_TEMP/tmp.ok"
 gone purge "$SCRUB_TRASH/20000101-000000-old"; there purge "$SCRUB_TRASH/20000101-000000-young"

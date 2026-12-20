@@ -46,6 +46,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/home"
           git clone -q "$GITHUB_WORKSPACE" "$RUNNER_TEMP/home/.claude"
           echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
+      # scrub.py needs 3.12 (rmtree onexc, isjunction); runners ship different defaults
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
       - run: bash --version | head -1 && jq --version
       - name: syntax
         working-directory: ${{ runner.temp }}/home/.claude
@@ -73,6 +77,7 @@ jobs:
           bash scripts/sync-plugins.test.sh
           bash hooks/no-questions.test.sh
           bash scripts/corrections.test.sh
+          bash scripts/scrub.test.sh
       # curl | bash on a Mac runs Apple's bash 3.2, whatever bash the runner puts first on PATH
       - name: install and update under macOS /bin/bash
         if: matrix.os == 'macos-latest'
