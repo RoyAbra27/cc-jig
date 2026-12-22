@@ -7,7 +7,7 @@ description: Runs UI work as a chain over the installed design tools instead of 
 
 Impeccable and unslop each solve part of the job and would compete if both triggered on their own. This skill fixes the order: Impeccable owns context, critique and the final checks; unslop does the visual pass on the web, in polish mode for a refine and with all nine passes for a reinvent or a new page; Android work adds the platform skills and real-device evidence. Each tool keeps its own instructions; this file only decides who runs when and what passes between them.
 
-Why the split: in a blind bake-off (2026-11-16, redesigns) a dedicated restyle skill beat Impeccable's refine on looks 3 to 0 with one tie, but only Impeccable's critique caught content and logic problems. In a second blind bake-off (2026-11-17, three new pages for one product: English landing, web dashboard, Hebrew RTL page, same brief each) unslop placed first or tied first on all three, ahead of that restyle skill and Anthropic's frontend-design, so unslop became the visual pass. Redesigns were not part of the second test; if an unslop redesign disappoints, note it so the comparison can be rerun.
+Why the split: unslop gives the better visual result, and Impeccable's critique catches content and logic problems. unslop has not been compared on redesigns; if one disappoints, note it so the comparison can be run.
 
 Paths: Impeccable at `~/.claude/skills/impeccable/SKILL.md`, unslop at `~/.claude/skills/unslop/SKILL.md` (with `references/`). unslop is set to user-invoke only, so the Skill tool will refuse it: read its SKILL.md and the references it names, and follow them directly.
 
