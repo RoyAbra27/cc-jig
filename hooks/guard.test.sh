@@ -534,6 +534,34 @@ Co-Authored-By: Bot <b@x>\""
   t 2 "git push --force"' | grep . && FAIL=1
 rm -rf "$OPT"
 
+# Personal data (2026-12-22): a file listed in local/private-files is never printed; counts and yes/no pass. No list, no rule.
+PRV=$(mktemp -d); mkdir "$PRV/hooks" "$PRV/local"; cp "$GUARD" "$PRV/hooks/guard.sh"
+printf '# fixture\r\npeople[/\\\\]+(in|raw)([^[:alnum:]_-]|$)\nsend_list\\.py\n' > "$PRV/local/private-files"
+REAL=$GUARD; GUARD="$PRV/hooks/guard.sh"
+for c in 'cat people/in/a.csv' 'head -3 "people/in/a.csv"' 'grep -n anna src/send_list.py' "sed -E 's/[0-9]{7,}/<num>/g' src/send_list.py" \
+  "awk '{print; exit}' people/in/a.csv" 'diff people/in/a.csv b.csv' 'sed s/a/b/ people/in/a.csv | diff - b.csv' 'git diff src/send_list.py' \
+  'git -C repo show HEAD:src/send_list.py' 'git log -p src/send_list.py' 'for f in people/in/*.csv; do head -2 "$f"; done' '( cd people/in && head -1 a.csv )' \
+  'D=people/in; cat $D/a.csv' 'ls people/in | xargs -n1 head -1' 'find people/in -name "*.csv" -exec cat {} \;' 'grep -rn anna people/in' 'echo "$(cat people/in/a.csv)"' \
+  'timeout 5 cat people/in/a.csv 2>/dev/null' 'cat people/in/a.csv 2>&1 | head -2' "grep -nE 'x -c y' people/in/a.csv" 'wc -l people/in/a.csv && tail -1 people/in/a.csv' \
+  'bash -c "cat people/in/a.csv"' 'cut -d, -f1 people/in/a.csv | sort | uniq -c' $'wc -l people/in/a.csv\ncat people/in/a.csv' 'rtk grep anna people/raw/x'; do check 2 "$c"; done
+check 2 'Get-Content people\in\a.csv -TotalCount 2' PowerShell
+for c in 'wc -l people/in/a.csv' 'grep -c anna src/send_list.py' "grep -cE 'a|b' people/in/a.csv" 'grep -rl anna people/in' 'grep -q x people/in/a.csv && echo yes' 'diff -q people/in/a.csv b.csv' \
+  'cmp -s people/in/a.csv b.csv' 'cat people/in/*.csv | wc -l' 'cut -d, -f1 people/in/a.csv | sort -u | wc -l' 'sort people/in/a.csv > out.csv' 'ls people/in' 'git diff --stat src/send_list.py' \
+  'git add src/send_list.py' 'git log --oneline -3 src/send_list.py' "sed -i 's/a/b/' src/send_list.py" 'python src/send_list.py --dry-run' 'IS_DIR=../people/in uv run pytest tests/test_real.py' \
+  'cat people/index.md' 'cat README.md; wc -l people/in/a.csv' 'git commit -m "fix: sort send_list.py rows"'; do check 0 "$c"; done
+check 0 'Get-Content people\in\a.csv | Measure-Object -Line' PowerShell
+tool() { printf '%s' "$2" | bash "$GUARD" 2>/dev/null; local got=$?; [ "$got" -eq "$1" ] || { echo "FAIL (want $1, got $got): $2"; FAIL=1; }; }
+tool 2 '{"tool_name":"Read","tool_input":{"file_path":"C:\\x\\people\\in\\a.csv"}}'
+tool 2 '{"tool_name":"Grep","tool_input":{"pattern":"anna","path":"/x/people/in","output_mode":"content"}}'
+tool 2 '{"tool_name":"Grep","tool_input":{"pattern":"anna","glob":"send_list.py","output_mode":"content"}}'
+tool 0 '{"tool_name":"Grep","tool_input":{"pattern":"anna","path":"/x/people/in","output_mode":"count"}}'
+tool 0 '{"tool_name":"Grep","tool_input":{"pattern":"anna","path":"/x/people/in"}}'
+tool 0 '{"tool_name":"Read","tool_input":{"file_path":"/x/package-lock.json"}}'
+tool 0 '{"tool_name":"Read","tool_input":{"file_path":"/x/.env.example"}}'
+rm "$PRV/local/private-files"; check 0 'cat people/in/a.csv'
+tool 0 '{"tool_name":"Read","tool_input":{"file_path":"/x/people/in/a.csv"}}'
+GUARD=$REAL; rm "$PRV/hooks/guard.sh"; rmdir "$PRV/hooks" "$PRV/local" "$PRV"
+
 # Fail-closed paths pinned before the single-jq rewrite: no jq on PATH, input that is not JSON, JSON without tool_name
 # An empty PATH: /usr/bin holds jq on macOS and Linux, so pointing PATH there hides nothing.
 NOJQ=$(mktemp -d); BASHX=$(command -v bash)

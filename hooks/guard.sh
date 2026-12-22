@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse(Edit|Write|Bash|PowerShell): hard guard. Exits 2 to BLOCK (stderr = reason
+# PreToolUse(Edit|Write|Bash|PowerShell|Read|Grep): hard guard. Exits 2 to BLOCK (stderr = reason
 # shown to Claude). Fires before permission-mode checks, so it holds even under
 # bypassPermissions. Keep patterns narrow; this is a firewall, not a linter.
 # Speed (2026-12-07): process start dominates on Windows, so the hot path starts one jq and nothing else:
@@ -10,7 +10,7 @@ command -v jq >/dev/null || { echo "Blocked by guard hook: jq is not installed, 
 # Added 2026-11-25 (audit M21): input jq can't read, or without a tool name, fails closed (OK stays unset).
 # @sh quotes every value, so eval only assigns; a non-object tool_input reads as empty fields.
 OK=
-eval "$(jq -r --arg q "'" 'if .tool_name then ((.tool_input | objects) // {}) as $i | (if .tool_name == "Bash" or .tool_name == "PowerShell" then ($i.command // "" | tostring | gsub("\\$" + $q + "([^" + $q + "\\\\\n]|\\\\.)*" + $q + "|" + $q + "[^" + $q + "\n]*" + $q + "|\"([^\"\\\\\n]|\\\\.)*\"|\\\\(?<c>.)"; .c // "") | sub("\n+\\z";"")) else "" end) as $u | @sh "OK=1 TOOL=\(.tool_name | tostring) UNQUOTED=\($u) JOINED=\($u | gsub("\n";";") | gsub("[0-9]?>&[0-9]";"")) CMD=\($i.command // "" | tostring) NEW=\($i.content // $i.new_string // "" | tostring) FILE=\($i.file_path // "" | tostring) OLD=\($i.old_string // "" | tostring)" else empty end' 2>/dev/null)"
+eval "$(jq -r --arg q "'" 'if .tool_name then ((.tool_input | objects) // {}) as $i | (if .tool_name == "Bash" or .tool_name == "PowerShell" then ($i.command // "" | tostring | gsub("\\$" + $q + "([^" + $q + "\\\\\n]|\\\\.)*" + $q + "|" + $q + "[^" + $q + "\n]*" + $q + "|\"([^\"\\\\\n]|\\\\.)*\"|\\\\(?<c>.)"; .c // "") | sub("\n+\\z";"")) else "" end) as $u | @sh "OK=1 TOOL=\(.tool_name | tostring) UNQUOTED=\($u) JOINED=\($u | gsub("\n";";") | gsub("[0-9]?>&[0-9]";"")) CMD=\($i.command // "" | tostring) NEW=\($i.content // $i.new_string // "" | tostring) FILE=\($i.file_path // (if $i.output_mode == "content" then "\($i.path // "")/\($i.glob // "")" else "" end) | tostring) OLD=\($i.old_string // "" | tostring)" else empty end' 2>/dev/null)"
 [ "$OK" = 1 ] || { echo "Blocked by guard hook: unreadable hook input (not JSON, or no tool_name)." >&2; exit 2; }
 # $(...) used to drop trailing newlines from each value; keep that.
 CMD=${CMD%"${CMD##*[!$'\n']}"}; NEW=${NEW%"${NEW##*[!$'\n']}"}; FILE=${FILE%"${FILE##*[!$'\n']}"}; OLD=${OLD%"${OLD##*[!$'\n']}"}
@@ -79,6 +79,30 @@ subjects() {
       if (body) { if (FOUND) script = 1; if (READS) want = 1; next }
       if (opener(M, $0) || (READS && opener($0, $0))) { body = 1; msg = READS; keep = tr && !READS; got = 0; cand = ""; script = 0 }
       else if (READS) want = 1 }'
+}
+# private_print TEXT: 0 when a statement in TEXT prints a file matching PRIV (the list in local/private-files).
+# A loop, an assignment or a cd that names one taints the later statements that use a variable or a path.
+private_print() {
+  local text=${1//\\$'\n'/ } out= q s nq taint=
+  local start='(^|[|({`]|\$\(|-exec(dir)?[[:space:]]|-c[[:space:]]+["'\''])[[:space:]]*(([a-z_][a-z_0-9]*=[^[:space:]]*|rtk|command|env|time|do|then|else|!|xargs|timeout|-[^[:space:]]+|[0-9]+[smh]?)[[:space:]]+)*'
+  local show='(cat|tac|nl|head|tail|less|more|type|bat|get-content|gc|select-string|sls|sed|g?awk|[efz]?grep|zcat|rg|diff|jq|cut|sort|uniq|strings|xxd|od|column|paste|git[[:space:]]([^|]*[[:space:]])?(show|diff|blame|grep|log[[:space:]]([^|]*[[:space:]])?-p))([[:space:]]|$)'
+  local hold='^[[:space:](]*((for|while)[[:space:]]|(export[[:space:]]+)?[a-z_][a-z_0-9]*=[^[:space:]]*[[:space:]]*$|(cd|pushd)[[:space:]])'
+  local count='(grep|rg)[[:space:]]([^|]*[[:space:]])?(-[a-zA-Z]*[cqlL][a-zA-Z]*|--count|--quiet|--files-with(out)?-match(es)?)([[:space:]]|$)'
+  local quiet='\|[[:space:]]*(wc|cksum|md5sum|sha256sum|measure(-object)?)([[:space:]]|$)|diff[[:space:]]([^|]*[[:space:]])?(-[a-z]*q[a-z]*|--brief|--quiet|--exit-code|--(short|num)?stat|--name-(only|status))([[:space:]]|$)|sed[[:space:]]+(-[^[:space:]]+[[:space:]]+)*(-[a-z]*i|--in-place)|(^|[^0-9>])[1&]?>>?[[:space:]]*[^&>[:space:]]'
+  # separators inside quotes are not separators
+  while [[ $text =~ ^([^\"\']*)(\"[^\"]*\"|\'[^\']*\') ]]; do
+    text=${text:${#BASH_REMATCH[0]}}; q=${BASH_REMATCH[2]//[;&|>$'\n']/ }; out+=${BASH_REMATCH[1]}$q
+  done
+  out+=$text; out=${out//&&/$'\n'}; out=${out//||/$'\n'}
+  while IFS= read -r s || [ -n "$s" ]; do
+    if mi "$PRIV" "$s"; then
+      if mi "$hold" "$s" && ! mi "$start$show" "$s"; then taint=1; continue; fi
+    elif [ -z "$taint" ] || [[ $s != *[\$./*]* ]]; then continue; fi
+    mi "$start$show" "$s" || continue
+    nq=$s; while [[ $nq =~ \"[^\"]*\"|\'[^\']*\' ]]; do nq=${nq/"${BASH_REMATCH[0]}"/Q}; done
+    m "$count" "$nq" || mi "$quiet" "$nq" || return 0
+  done <<<"${out//;/$'\n'}"
+  return 1
 }
 # Delete rule pieces (2026-12-20). P: a command start. DELRM: rm and friends with a recursive flag (after a space, so
 # --force is not one; PowerShell names, and every name under the PowerShell tool, need a -Recurse prefix), rd /s,
@@ -179,6 +203,19 @@ STYLE=1
 HERE=${BASH_SOURCE[0]%/*}; [ "$HERE" = "${BASH_SOURCE[0]}" ] && HERE=.
 if [ -f "$HERE/../local/choices" ]; then
   while IFS= read -r l || [ -n "$l" ]; do [ "$l" = 'STYLE_CHECKS=drop' ] && STYLE=""; done < "$HERE/../local/choices"
+fi
+
+# Added 2026-12-22 (ratchet, 3rd print of personal data into the chat): never print a file that local/private-files
+# lists (one regex per line, untracked; no list, no rule). Counts, yes/no, in-place edits and output sent to a file
+# pass. Not a permissions.deny Read rule: that one also refuses wc -l and grep -c on the file (tested on 2.1.355).
+# Not seen: a recursive search from a folder above the file, or what a script prints.
+PRIV= PRIVMSG="Blocked by guard hook: that prints a file listed as personal data (local/private-files) into the chat. Get a count or a yes/no instead: grep -c, grep -q, wc -l, diff -q, or a script that prints only counts and asserts."
+if [ -f "$HERE/../local/private-files" ]; then
+  while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; [[ -z $l || $l == \#* ]] || PRIV+="${PRIV:+|}$l"; done < "$HERE/../local/private-files"
+fi
+if [ "$TOOL" = Read ] || [ "$TOOL" = Grep ]; then
+  if [ -n "$PRIV" ] && [ -n "$FILE" ] && mi "$PRIV" "$FILE"; then echo "$PRIVMSG" >&2; exit 2; fi
+  exit 0
 fi
 
 if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
@@ -395,6 +432,10 @@ $(git -C "$R" diff HEAD -U0 2>/dev/null)"
   SECRET_FILE='([^[:space:]/\\]*(passw|cred|secret|token)[^[:space:]/\\]*\.txt|users[ _]data[^[:space:]]*\.txt|(^|[[:space:]/\\"'"'"'])\.env([[:space:]"'"'"']|$))'
   if mi "(^|[;&|(]|[[:space:]])(cat|head|tail|less|more|type|bat|Get-Content|gc|sed[[:space:]]+-n)([[:space:]][^;&|]*)?$SECRET_FILE" "$CMD" 'passw|cred|secret|token|users[ _]data|\.env'; then
     echo "Blocked by guard hook: that prints a credential-looking file (password/cred/token .txt, users_data .txt, .env) into the chat. Check it with wc -c / grep -c, or read .env key names only (grep -oE '^[A-Z_]+=' .env)." >&2
+    exit 2
+  fi
+  if [ -n "$PRIV" ] && mi "$PRIV" "$CMD" && private_print "$CMD"; then
+    echo "$PRIVMSG" >&2
     exit 2
   fi
   # Added 2026-11-16 (ratchet): killing every node/python by image name takes down unrelated tools
