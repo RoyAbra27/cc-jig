@@ -15,6 +15,7 @@
 
 ## Coding Conventions
 - **Ask or proceed:** ask only when the interpretation changes what gets built. Otherwise pick one, name the choice in one line, and continue; never pick silently. On long runs, keep going while a step doesn't need me and put status notes next to the next action. This rule wins over plugin defaults that say "always ask first" or "never stall"
+- **Look things up together:** send reads, searches and read-only checks that don't depend on each other in one message, not one at a time
 - Prefer current docs and versions; check release dates instead of trusting memory
 - Smallest complete change: reuse what the repo has, then the standard library or platform, then installed dependencies; no unrequested abstractions. For a bug, check every caller and fix the shared code once
 - **Comments:** match the surrounding code's comment density and only add one where it carries information the code can't (a hidden constraint, a workaround, a known ceiling). Keep a comment that records a decision; delete one that restates the code, is stale, or excuses a hack, and file an issue for the hack (`comment-audit` skill). Never reword one
