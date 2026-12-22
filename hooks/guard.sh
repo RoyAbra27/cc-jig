@@ -107,6 +107,13 @@ private_print() {
 # Delete rule pieces (2026-12-20). P: a command start. DELRM: rm and friends with a recursive flag (after a space, so
 # --force is not one; PowerShell names, and every name under the PowerShell tool, need a -Recurse prefix), rd /s,
 # rimraf, git worktree remove (it deletes ignored files and empties junction targets). DELFIND: find -delete. DELAPI: delete calls in Python, Node and .NET code.
+# repo_var PATH: PATH into RV, with a leading $NAME or ${NAME} replaced by the value this command assigns to it.
+repo_var() {
+  RV=$1; [[ $1 =~ ^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?(.*)$ ]] || return 0
+  local rest=${BASH_REMATCH[2]} re="(^|[[:space:];&|(])${BASH_REMATCH[1]}=(\"[^\"]*\"|'[^']*'|[^[:space:];&|)]+)"
+  [[ $CMD =~ $re ]] || return 0
+  RV=${BASH_REMATCH[2]}; RV=${RV#[\"\']}; RV=${RV%[\"\']}$rest
+}
 P='(^|[[:space:];&|(`/{!])'; E='([[:space:];&|)`:]|$)'
 DELPRE='rm|rd|del|erase|remove|find|rimraf|worktree|ri[[:space:]]'
 REC="[[:space:]]([^;&|]*[[:space:]])?-r(e(c(u(r(s(e)?)?)?)?)?)?$E"
@@ -194,6 +201,22 @@ code_view() {
     END {
       if (st != "" || inb || qt >= qh || k) { print "UNBALANCED"; exit }
       segend(); printf "%s\036%s%s", out, fed, run ? body : "" }' <<<"$1"
+}
+# cd_git TEXT: 0 when a git commit or push in TEXT comes after a cd and names no absolute -C <repo>. A cd inside ( ) or
+# $( ) is forgotten when the bracket closes.
+CDGIT='^([^;]*[[:space:]/])?[Gg][Ii][Tt](\.exe)?([[:space:]]+(-c([[:space:]]+[^[:space:]]+)?|--(git-dir|work-tree|namespace)[[:space:]]+[^[:space:]]+|-C[[:space:]]+[^/~$:[:space:]][^:[:space:]]*|-[^cC[:space:]][^[:space:]]*))*[[:space:]]+(commit|push)([[:space:])]|$)'
+cd_git() {
+  local s d=0 at= t=${1//[;&|\`]/$'\n'}
+  t=${t//\(/$'\n(\n'}; t=${t//\)/$'\n)\n'}
+  while IFS= read -r s || [ -n "$s" ]; do
+    case $s in
+      '(') ((d++)) ;;
+      ')') ((d > 0)) && ((d--)); [ -n "$at" ] && ((d < at)) && at= ;;
+      *cd*|*pushd*) [[ $s =~ ^[[:space:]{!]*((then|do|else|if|while|until|builtin|command)[[:space:]]+)*(cd|pushd)([[:space:]]|$) ]] && at=${at:-$d} ;;
+    esac
+    [ -n "$at" ] && [[ $s == *[Gg][Ii][Tt]* && $s =~ $CDGIT ]] && return 0
+  done <<<"$t"
+  return 1
 }
 CONV='^[[:space:]]*((feat|fix|refactor|docs|test|chore|perf|build|ci|style|revert)(\([^)]+\))?!?: |Merge |Revert "|(fixup|squash|amend)! |\$)'
 
@@ -300,7 +323,7 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
       for t in "${P[@]}"; do
         t=${t#+}; [[ $t == *:* ]] && t=${t#*:}; t=${t#refs/heads/}
         if [[ -z $del && ( $t == HEAD || $t == @ || -z $t ) ]]; then
-          [[ $R == '~'* ]] && R=$HOME${R#\~}
+          repo_var "$R"; R=$RV; [[ $R == '~'* ]] && R=$HOME${R#\~}
           t=$(git -C "${R:-.}" branch --show-current 2>/dev/null)
         fi
         [[ $t == main || $t == master ]] && return 0
@@ -359,7 +382,7 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
   # Revised 2026-12-07 (audit M6): a commit is a plain `git commit` anywhere in the command (scans the session cwd,
   # as before), or `git <options> commit` at the start of a command segment. When that one opens with -C <repo> and
   # <repo> is a git tree, its staged diff is scanned (path as written: no variables expanded); a -C that names no
-  # tree falls back to the cwd. ( cd <repo> && git commit ) still scans the session cwd.
+  # tree falls back to the cwd. A commit after a cd is blocked further down (cd_git).
   NL=$'\n' Q="'"
   TOK="(\"[^\"]*\"|$Q[^$Q]*$Q|[^-[:space:];&|][^[:space:];&|]*)"
   GC="(^|[;&|$NL])[[:space:]]*git([[:space:]]+-[^[:space:];&|]+([[:space:]]+$TOK)?)+[[:space:]]+commit([[:space:]]|\$)"
@@ -370,7 +393,7 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
     RC="(^|[;&|$NL])[[:space:]]*git[[:space:]]+-C[[:space:]]+$TOK[[:space:]]"
     if [[ $CMD =~ $RC ]]; then
       REPO=${BASH_REMATCH[2]}; REPO=${REPO#[\"\']}; REPO=${REPO%[\"\']}
-      [[ $REPO == '~'* ]] && REPO=$HOME${REPO#\~}
+      repo_var "$REPO"; REPO=$RV; [[ $REPO == '~'* ]] && REPO=$HOME${REPO#\~}
       git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || REPO=
     fi
   fi
@@ -457,12 +480,20 @@ $(git -C "$R" diff HEAD -U0 2>/dev/null)"
   # starts a chained command moves the session's folder for every later call. A lone `cd <dir>` still passes:
   # it is the deliberate move, and the way back. Last, so a rule above still names its own reason.
   # Revised 2026-12-22: a subagent (AGENT) may start with cd; its folder resets after every call (docs: tools-reference;
-  # 0 of 2,610 subagent calls moved it) and the rule had stopped 82 of 107 subagents. With a git commit or push it still
-  # blocks, since the push-to-main and secret rules read the hook's own folder, not the cd target.
-  # Not seen after a cd in a subagent: "git" push and bash -c 'git push'. Not seen in any session: ( cd x && git push ).
+  # 0 of 2,610 subagent calls moved it) and the rule had stopped 82 of 107 subagents.
+  # The push-to-main and secret rules above read the hook's own folder, so in every session a git commit or push after a
+  # cd, in brackets or not, needs -C <absolute path> (10 of 10,086 commands in 14 days had that shape). awk starts only
+  # when the text names all three words. Not seen: "git" push in quotes, a script file run by path,
+  # a quoted relative -C, a -C variable set outside the command, PowerShell Set-Location.
+  if [[ $CMD == *cd[[:space:]]* || $CMD == *pushd* ]] && mi 'git' "$CMD" && m 'commit|push([^d]|$)' "$CMD"; then
+    CODE=$(code_view "$CMD"); [ "$CODE" = UNBALANCED ] && CODE=$UNQUOTED
+    if cd_git "${CODE//$'\036'/$'\n'}"; then
+      echo "Blocked by guard hook: git commit or push after a cd: the guard would check the wrong repo. Use git -C <absolute repo path> commit / push." >&2
+      exit 2
+    fi
+  fi
   CDRE='^[[:space:]]*(cd|pushd)([[:space:]][^;&|]*)?[;&|][[:space:];&|]*[^[:space:];&|]'
-  if [[ $JOINED =~ $CDRE ]] && { [ -z "$AGENT" ] || mi 'git.*(commit|push)' "$JOINED"; }; then
-    [ -z "$AGENT" ] || { echo "Blocked by guard hook: git commit or push after a cd: the guard would check the wrong repo. Use git -C <repo> commit / push." >&2; exit 2; }
+  if [ -z "$AGENT" ] && [[ $JOINED =~ $CDRE ]]; then
     echo "Blocked by guard hook: a command that starts with cd and runs more moves the session's folder for every later call. Use ( cd <dir> && ... ), git -C <dir> or npm --prefix <dir>." >&2
     exit 2
   fi

@@ -513,8 +513,44 @@ check 0 'npm test && cd x'
 check 0 'A=1 cd x && y'
 # the cd rule runs last, so a rule above still gives its own reason
 jq -n '{tool_name: "Bash", tool_input: {command: "cd x && cat .env"}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>&1 | grep -q credential || { echo "FAIL cd x && cat .env lost the credential reason"; FAIL=1; }
-# A subagent's cd never reaches a later call, so agent_id lifts the cd rule. It stays for a git commit or push there:
-# the secret and push-to-main rules read the hook's own folder, not the one after cd.
+# git commit or push after a cd, in any session: the secret and push-to-main rules read the hook's own folder, not the
+# one after cd, so the command must name the repo with an absolute -C
+check 2 '( cd x && git push )'
+check 2 '( cd x && git add -A && git commit -m "feat: y" )'
+check 2 '(cd "C:/a b"; git -c a=b push origin HEAD)'
+check 2 $'( cd x && git \\\n push )'
+check 2 'npm test && cd x && GIT push'
+check 2 '( cd x && git -C . push )'
+check 2 '( cd x && git -C sub/repo commit -m "feat: y" )'
+check 2 'if true; then cd x; git push; fi'
+check 2 'bash -c "cd x && git push"'
+check 0 '( cd x && npm test ) && git -C /c/repo commit -m "feat: y"'
+check 0 '( cd x && npm test ) && git -C "C:/a b" push origin feat'
+check 0 '( cd x && npm test ) && git -C "$R" push origin feat'
+check 0 '( cd x && git stash push && git log --grep commit )'
+check 0 'git push origin feat && ( cd x && npm test )'
+check 0 $'cat > notes.md <<\'EOF\'\ncd x\ngit push\nEOF'
+check 0 'grep -n "cd x && git push" f'
+check 2 'if cd x; then git push; fi'
+check 2 '( builtin cd x && git push )'
+check 2 'for d in a b; do (cd $d && git push); done'
+check 2 '( cd x && git push origin HEAD 2>&1 | tail -3 )'
+check 2 '( cd x && git -c "user.name=A" commit -m "feat: y" )'
+check 2 '( cd x && git --git-dir .git push )'
+# a cd in a bracket that closed does not move the git after it
+check 0 '( cd app && npm test ) && git commit -m "feat: x"'
+check 0 '( cd app && npm test ) && git push origin feat'
+check 0 'D=$(cd .. && pwd); git commit -m "feat: x"'
+# -C "$R" with R set in the same command: the push and secret rules read that repo
+VR=$(mktemp -d); git -C "$VR" init -q -b main; echo "k=sk-ant-""abcdefghijklmnopqrstuvwx" > "$VR/f"; git -C "$VR" add f 2>/dev/null
+check 2 "R=$VR; git -C \"\$R\" push"
+check 2 "R=\"$VR\"; ( cd x; npm test ); git -C \"\${R}\" push origin HEAD"
+check 2 "R=$VR; git -C \"\$R\" commit -m 'feat: x'"
+check 0 "R=$VR; git -C \"\$R\" push origin feat"
+git -C "$VR" rm -q --cached f; echo ok > "$VR/g"; git -C "$VR" add g 2>/dev/null
+check 0 "R=$VR; git -C \"\$R\" commit -m 'feat: x'"
+rm -rf "$VR"
+# a subagent's cd never reaches a later call, so agent_id lifts the cd rule
 check_agent() { # want agent_id cmd
   local got
   jq -n --arg a "$2" --arg c "$3" '{tool_name: "Bash", agent_id: $a, agent_type: "builder", tool_input: {command: $c}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>/dev/null
