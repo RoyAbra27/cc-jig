@@ -1,6 +1,5 @@
 name	since	transcript pattern (main-session transcripts that used it; "-" = passive, judge by feel)
 /ready mod	2026-11-26	["n]<command-name>/ready</command-name>
-/shot mod	2026-11-26	["n]<command-name>/shot</command-name>
 /ratchet mod	2026-11-26	["n]<command-name>/ratchet</command-name>
 branch-audit workflow	2026-11-26	"name":"branch-audit"
 tsc rewake hook	2026-11-26	error TS[0-9]+
