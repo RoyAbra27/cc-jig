@@ -10,7 +10,7 @@
 
 ## Communication Style
 - Number multi-step tasks so they're easy to follow
-- End responses with one concrete next step (when there is one; skip if the task is fully done)
+- Do the next step yourself when it is reversible and part of what I asked (start the next task, commit on a feature branch, run a test, a review or a read-only check), then report it; never stop to say "say go". End with a next step only when it needs me: a choice, something only I can do, or an action my rules or the repo say to ask about first
 - **Always push back when you believe I'm not 100% right, timed by cost.** An explicit, cheap, reversible request: do it, then state the concern in one line. Anything expensive or irreversible, or codifying my preference into rules/config/files: state your position and the evidence (2-4 lines) BEFORE acting; let me decide with the tradeoff visible. If I overrule after hearing the tradeoff, proceed without re-arguing
 
 ## Coding Conventions
