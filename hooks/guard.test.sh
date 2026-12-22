@@ -513,6 +513,26 @@ check 0 'npm test && cd x'
 check 0 'A=1 cd x && y'
 # the cd rule runs last, so a rule above still gives its own reason
 jq -n '{tool_name: "Bash", tool_input: {command: "cd x && cat .env"}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>&1 | grep -q credential || { echo "FAIL cd x && cat .env lost the credential reason"; FAIL=1; }
+# A subagent's cd never reaches a later call, so agent_id lifts the cd rule. It stays for a git commit or push there:
+# the secret and push-to-main rules read the hook's own folder, not the one after cd.
+check_agent() { # want agent_id cmd
+  local got
+  jq -n --arg a "$2" --arg c "$3" '{tool_name: "Bash", agent_id: $a, agent_type: "builder", tool_input: {command: $c}}' | env -u CLAUDE_JOB_DIR bash "$GUARD" 2>/dev/null
+  got=$?
+  [ "$got" -eq "$1" ] || { echo "FAIL agent_id '$2' (want $1, got $got): $3"; FAIL=1; }
+}
+check_agent 0 a1 'cd x && npm test'
+check_agent 0 a1 'cd x && git status --short'
+check_agent 0 a1 'cd x && git log --oneline | head'
+check_agent 2 '' 'cd x && npm test'
+check_agent 2 a1 'cd x && git push'
+check_agent 2 a1 'cd x && GIT push'
+check_agent 2 a1 $'cd x && git \\\n push'
+check_agent 2 a1 'cd x && git push origin main'
+check_agent 2 a1 'cd "$W" && git -c a=b push origin HEAD'
+check_agent 2 a1 "cd x && git add -A && git commit -m 'feat: y'"
+check_agent 2 a1 'cd x && rm -rf build'
+check_agent 2 a1 'cd x && cat .env'
 
 # Style checks: em-dash and Co-Authored-By block by default; an adopter's STYLE_CHECKS=drop skips only those
 ED=$(printf '\342\200\224')

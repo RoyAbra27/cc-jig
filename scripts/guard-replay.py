@@ -1,6 +1,7 @@
 """Replay the Bash and PowerShell commands Claude really ran through two guard.sh versions and list
 every command whose verdict changed. Run it before committing a guard rule change.
 Usage: python -I scripts/guard-replay.py <old guard.sh> [new guard.sh] [days=30] [projects dir]
+A command from a subagent transcript is replayed with an agent_id, as the live hook gets it.
 Old guard from main: git -C ~/.claude show main:hooks/guard.sh > <scratch>/guard-main.sh
 Ceiling: the commit and push rules read the git state of the repo a command names as it is now,
 not as it was then, so a verdict there can differ from the one the session got."""
@@ -18,8 +19,9 @@ BASH = shutil.which("bash")
 ENV = {k: v for k, v in os.environ.items() if k != "CLAUDE_JOB_DIR"}
 CWD = tempfile.mkdtemp(prefix="guard-replay-")
 
-def verdict(guard, tool, cmd):
-    p = subprocess.run([BASH, guard], input=json.dumps({"tool_name": tool, "tool_input": {"command": cmd}}),
+def verdict(guard, tool, cmd, sub=False):
+    data = {"tool_name": tool, "tool_input": {"command": cmd}, **({"agent_id": "replay"} if sub else {})}
+    p = subprocess.run([BASH, guard], input=json.dumps(data),
                        capture_output=True, text=True, encoding="utf-8", errors="replace", env=ENV, cwd=CWD)
     if p.returncode == 0:
         return "allow"
@@ -32,6 +34,7 @@ for g in (old, new):
 
 cutoff, cmds = time.time() - days * 86400, set()
 for dp, _, fs in os.walk(root):
+    sub = "subagents" in dp.replace("\\", "/").split("/")
     for f in fs:
         path = os.path.join(dp, f)
         if not f.endswith(".jsonl") or os.path.getmtime(path) < cutoff:
@@ -48,7 +51,7 @@ for dp, _, fs in os.walk(root):
                     if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") in ("Bash", "PowerShell"):
                         c = (b.get("input") or {}).get("command")
                         if isinstance(c, str) and c.strip():
-                            cmds.add((b["name"], c))
+                            cmds.add((b["name"], c, sub))
 
 def both(tc):
     return tc, verdict(old, *tc), verdict(new, *tc)
@@ -68,5 +71,5 @@ for k, v in sorted(tally.items(), key=lambda kv: -max(kv[1].values())):
     print(f"{v['old']}\t{v['new']}\t{k}")
 changed = [(tc, o, n) for tc, o, n in rows if o != n]
 print(f"\n### Verdict changed ({len(changed)})")
-for (tool, cmd), o, n in changed:
-    print(f"{o} -> {n}\t{tool}: {' '.join(cmd.split())[:200]}")
+for (tool, cmd, sub), o, n in changed:
+    print(f"{o} -> {n}\t{'subagent ' if sub else ''}{tool}: {' '.join(cmd.split())[:200]}")

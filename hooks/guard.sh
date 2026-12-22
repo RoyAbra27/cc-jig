@@ -10,7 +10,7 @@ command -v jq >/dev/null || { echo "Blocked by guard hook: jq is not installed, 
 # Added 2026-11-25 (audit M21): input jq can't read, or without a tool name, fails closed (OK stays unset).
 # @sh quotes every value, so eval only assigns; a non-object tool_input reads as empty fields.
 OK=
-eval "$(jq -r --arg q "'" 'if .tool_name then ((.tool_input | objects) // {}) as $i | (if .tool_name == "Bash" or .tool_name == "PowerShell" then ($i.command // "" | tostring | gsub("\\$" + $q + "([^" + $q + "\\\\\n]|\\\\.)*" + $q + "|" + $q + "[^" + $q + "\n]*" + $q + "|\"([^\"\\\\\n]|\\\\.)*\"|\\\\(?<c>.)"; .c // "") | sub("\n+\\z";"")) else "" end) as $u | @sh "OK=1 TOOL=\(.tool_name | tostring) UNQUOTED=\($u) JOINED=\($u | gsub("\n";";") | gsub("[0-9]?>&[0-9]";"")) CMD=\($i.command // "" | tostring) NEW=\($i.content // $i.new_string // "" | tostring) FILE=\($i.file_path // (if $i.output_mode == "content" then "\($i.path // "")/\($i.glob // "")" else "" end) | tostring) OLD=\($i.old_string // "" | tostring)" else empty end' 2>/dev/null)"
+eval "$(jq -r --arg q "'" 'if .tool_name then ((.tool_input | objects) // {}) as $i | (if .tool_name == "Bash" or .tool_name == "PowerShell" then ($i.command // "" | tostring | gsub("\\$" + $q + "([^" + $q + "\\\\\n]|\\\\.)*" + $q + "|" + $q + "[^" + $q + "\n]*" + $q + "|\"([^\"\\\\\n]|\\\\.)*\"|\\\\(?<c>.)"; .c // "") | sub("\n+\\z";"")) else "" end) as $u | @sh "OK=1 AGENT=\(.agent_id // "" | tostring) TOOL=\(.tool_name | tostring) UNQUOTED=\($u) JOINED=\($u | gsub("\n";";") | gsub("[0-9]?>&[0-9]";"")) CMD=\($i.command // "" | tostring) NEW=\($i.content // $i.new_string // "" | tostring) FILE=\($i.file_path // (if $i.output_mode == "content" then "\($i.path // "")/\($i.glob // "")" else "" end) | tostring) OLD=\($i.old_string // "" | tostring)" else empty end' 2>/dev/null)"
 [ "$OK" = 1 ] || { echo "Blocked by guard hook: unreadable hook input (not JSON, or no tool_name)." >&2; exit 2; }
 # $(...) used to drop trailing newlines from each value; keep that.
 CMD=${CMD%"${CMD##*[!$'\n']}"}; NEW=${NEW%"${NEW##*[!$'\n']}"}; FILE=${FILE%"${FILE##*[!$'\n']}"}; OLD=${OLD%"${OLD##*[!$'\n']}"}
@@ -359,7 +359,7 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
   # Revised 2026-12-07 (audit M6): a commit is a plain `git commit` anywhere in the command (scans the session cwd,
   # as before), or `git <options> commit` at the start of a command segment. When that one opens with -C <repo> and
   # <repo> is a git tree, its staged diff is scanned (path as written: no variables expanded); a -C that names no
-  # tree falls back to the cwd. cd <repo> && git commit still scans the session cwd.
+  # tree falls back to the cwd. ( cd <repo> && git commit ) still scans the session cwd.
   NL=$'\n' Q="'"
   TOK="(\"[^\"]*\"|$Q[^$Q]*$Q|[^-[:space:];&|][^[:space:];&|]*)"
   GC="(^|[;&|$NL])[[:space:]]*git([[:space:]]+-[^[:space:];&|]+([[:space:]]+$TOK)?)+[[:space:]]+commit([[:space:]]|\$)"
@@ -456,8 +456,13 @@ $(git -C "$R" diff HEAD -U0 2>/dev/null)"
   # Added 2026-12-07 (ratchet, 6 times in a week; a later "pipeline" test run ran the admin suite): a cd that
   # starts a chained command moves the session's folder for every later call. A lone `cd <dir>` still passes:
   # it is the deliberate move, and the way back. Last, so a rule above still names its own reason.
+  # Revised 2026-12-22: a subagent (AGENT) may start with cd; its folder resets after every call (docs: tools-reference;
+  # 0 of 2,610 subagent calls moved it) and the rule had stopped 82 of 107 subagents. With a git commit or push it still
+  # blocks, since the push-to-main and secret rules read the hook's own folder, not the cd target.
+  # Not seen after a cd in a subagent: "git" push and bash -c 'git push'. Not seen in any session: ( cd x && git push ).
   CDRE='^[[:space:]]*(cd|pushd)([[:space:]][^;&|]*)?[;&|][[:space:];&|]*[^[:space:];&|]'
-  if [[ $JOINED =~ $CDRE ]]; then
+  if [[ $JOINED =~ $CDRE ]] && { [ -z "$AGENT" ] || mi 'git.*(commit|push)' "$JOINED"; }; then
+    [ -z "$AGENT" ] || { echo "Blocked by guard hook: git commit or push after a cd: the guard would check the wrong repo. Use git -C <repo> commit / push." >&2; exit 2; }
     echo "Blocked by guard hook: a command that starts with cd and runs more moves the session's folder for every later call. Use ( cd <dir> && ... ), git -C <dir> or npm --prefix <dir>." >&2
     exit 2
   fi
