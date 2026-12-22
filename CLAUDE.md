@@ -25,6 +25,7 @@
 - Every derived number, score, or chart must have a one-line "this tells the user X, so they do Y". Can't write it? Cut it.
 - State the realistic scale (N x frequency) and what breaks first, even if you don't build for it. For a new call to an outside service on a page load, name its latency and check whether the server already holds the data, before it goes into a brief
 - No two views/endpoints showing overlapping data; merge or delete.
+- A document or deck someone else will read: settle audience, length and what to leave out before drafting; if it runs past one page or slide, show me one finished sample and wait for my answer before building the rest
 
 ## Verification
 - Never say what I did or set up (a key, a password, a config), or that something ran or is missing, without evidence (missing: search by name, not a doc): show it or say it's unknown; check a secret's format by matching its prefix in a `case`, never print any slice of it. Before saying something works, run it the way I will (same browser, page or command; the emulator is not the phone) and check what depends on the change; for a visual fix, show a screenshot of each element the request named and say where it was seen. A visual tweak changes only the property named; everything else stays as it was
