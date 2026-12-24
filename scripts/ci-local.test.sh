@@ -78,6 +78,25 @@ awk '{ print } /two\.test/ { sub(/hooks/, "scripts"); print }' "$YML" > "$T/yml"
 g add . && g commit -qm "test: one file name in two folders"
 expect "suites that share a file name are told apart" 1 "FAIL  scripts-two" "${CI[@]}"
 
+# hooks/compaction.test.sh checks a time budget, so it runs alone: listed first here, it still starts after every
+# other job has ended, a failed one included
+g checkout -q -b test/timed fix/y
+O=$T/order
+awk -v o="$O" '/run: echo plan/ { sub(/echo plan/, "sleep 2; echo ended >> " o) }
+  /^ *bash hooks\/one/ { first = $0; sub(/one/, "compaction", first); print first } { print }' "$YML" > "$T/yml" && cp "$T/yml" "$YML"
+echo "sleep 2; echo ended >> '$O'" > "$R/hooks/one.test.sh"
+echo "echo ended >> '$O'" > "$R/hooks/two.test.sh"
+echo "echo timed >> '$O'" > "$R/hooks/compaction.test.sh"
+g add . && g commit -qm "test: a timed suite"
+expect "the timed suite is one of the jobs" 0 "ok    hooks-compaction" "${CI[@]}"
+[ "$(tr '\n' ' ' < "$O")" = "ended ended ended timed " ] || { echo "FAIL the timed suite did not wait for the others: $(tr '\n' ' ' < "$O")"; FAIL=1; }
+echo "echo ended >> '$O'; exit 1" > "$R/hooks/two.test.sh"; g commit -qam "test: another suite fails"; : > "$O"
+expect "a failure elsewhere still fails the run" 1 "FAIL  hooks-two" "${CI[@]}"
+[ "$(tail -n 1 "$O")" = timed ] || { echo "FAIL the timed suite did not run after another one failed: $(tr '\n' ' ' < "$O")"; FAIL=1; }
+echo "exit 0" > "$R/hooks/two.test.sh"; echo "echo too slow; exit 1" > "$R/hooks/compaction.test.sh"; g commit -qam "test: the timed suite fails"
+expect "a failure in the timed suite fails the run" 1 "FAIL  hooks-compaction" "${CI[@]}"
+grep -qxF "$(g rev-parse HEAD)" "$R/.git/ci-local-passed" && { echo "FAIL a failure in the timed suite was recorded as a pass"; FAIL=1; }
+
 g checkout -q -b ci/new fix/y
 printf '      - run: exit 9\n' >> "$YML"; g commit -qam "ci: new step"
 expect "an unknown step stops the run" 1 "does not know: 'exit 9'" "${CI[@]}"

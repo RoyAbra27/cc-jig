@@ -104,10 +104,15 @@ job() {
 for s in "a changed mod bumps its version" syntax "bootstrap plan"; do
   job "${s// /-}" "$(step "$s")"
 done
+# 2026-12-24: the compaction suite checks a time budget, so it runs alone, after the rest: with 16 jobs at once it
+# measured 184 to 366 ms, alone 129 ms
+timed=""
 while read -r line; do
+  [ "$line" = "bash hooks/compaction.test.sh" ] && { timed=$line; continue; }
   n=${line#bash }; n=${n%.test.sh}; job "${n//\//-}" "$line"
 done <<<"$tests"
 wait
+if [ -n "$timed" ]; then job hooks-compaction "$timed"; wait; fi
 
 fail=0
 for n in $JOBS; do
