@@ -626,22 +626,48 @@ rmdir "$NOJQ"
 printf 'not json' | bash "$GUARD" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL non-JSON input passes"; FAIL=1; }
 printf '{"tool_input":{"command":"ls"}}' | bash "$GUARD" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL input without tool_name passes"; FAIL=1; }
 
-# settings.json as cc-jig ships it (a user's working file holds their own rules): the guard sees Read and Grep, and
-# secret files are denied by name. `~/` and `//` make a rule hold outside the project too; no `.env.*` or `secrets.*`,
-# which would also refuse .env.example and src/secrets.py. guard.sh does not judge a Read of these files.
-ROOT="$(dirname "${BASH_SOURCE[0]}")/.."
-SHIPPED=$(git -C "$ROOT" show '@{u}:settings.json' 2>/dev/null || git -C "$ROOT" show HEAD:settings.json 2>/dev/null || cat "$ROOT/settings.json")
-has() { printf '%s' "$SHIPPED" | jq -e --arg v "$1" "$2" >/dev/null || { echo "FAIL settings.json: $3 $1"; FAIL=1; }; }
-for t in Bash PowerShell Edit Write Read Grep; do
-  has "$t" 'any(.hooks.PreToolUse[] | select(any(.hooks[].command; test("guard\\.sh"))) | .matcher | split("|")[]; . == $v)' "guard.sh does not run on"
-done
-for r in 'Read(~/.ssh/**)' 'Read(~/.aws/**)' 'Read(~/.gnupg/**)' 'Read(//**/.env)' 'Read(//**/.env.local)' 'Read(//**/.env.*.local)' \
-  'Read(//**/.env.development)' 'Read(//**/.env.production)' 'Read(//**/.env.staging)' 'Read(//**/.env.test)' 'Read(//**/credentials.json)' \
-  'Read(//**/secrets.json)' 'Read(//**/secrets.yml)' 'Read(//**/secrets.yaml)' 'Read(//**/secrets.toml)' 'Read(//**/secrets.env)' 'Bash(curl * | bash*)'; do
-  has "$r" '.permissions.deny | index($v)' "no deny rule"
-done
-for r in '.env.*)' 'secrets.*)' 'ssh *' 'scp *' 'Users'; do
-  has "$r" '.permissions.deny | all(contains($v) | not)' "a deny rule for every user holds"
-done
+# settings.json as cc-jig ships it: the guard sees Read and Grep, and secret files are denied by name. `~/` and `//`
+# make a rule hold outside the project too; no `.env.*` or `secrets.*`, which would also refuse .env.example and
+# src/secrets.py. guard.sh does not judge a Read of these files.
+WANT='["Read(~/.ssh/**)","Read(~/.aws/**)","Read(~/.gnupg/**)","Read(//**/.env)","Read(//**/.env.local)","Read(//**/.env.*.local)",
+  "Read(//**/.env.development)","Read(//**/.env.production)","Read(//**/.env.staging)","Read(//**/.env.test)","Read(//**/credentials.json)",
+  "Read(//**/secrets.json)","Read(//**/secrets.yml)","Read(//**/secrets.yaml)","Read(//**/secrets.toml)","Read(//**/secrets.env)","Bash(curl * | bash*)"]'
+problems() { # settings.json on stdin: one line per problem
+  jq -r --argjson want "$WANT" '
+    ([.hooks.PreToolUse[]? | select(any(.hooks[].command; test("guard\\.sh"))) | .matcher | split("|")[]]) as $tools
+    | (.permissions.deny // []) as $deny
+    | ((["Bash", "PowerShell", "Edit", "Write", "Read", "Grep"] - $tools)[] | "guard.sh does not run on \(.)"),
+      (($want - $deny)[] | "no deny rule \(.)"),
+      ($deny[] | select(test("\\.env\\.\\*\\)|secrets\\.\\*\\)|\\(ssh |\\(scp |Users")) | "not a rule for every user: \(.)")'
+}
+# The working file holds a user's own rules, HEAD holds them too when they are committed, and between a merge and its push
+# upstream is still the old version. So either HEAD or upstream has to be right; in CI they are the same commit.
+shipped() { # shipped REPO: nothing when one of the two has no problem, else the problems of the first
+  local v s p first=""
+  for v in HEAD '@{u}'; do
+    s=$(git -C "$1" show "$v:settings.json" 2>/dev/null) || continue
+    p=$(printf '%s' "$s" | problems)
+    [ -n "$p" ] || return 0
+    first=${first:-$p}
+  done
+  [ -n "$first" ] || first=$(problems < "$1/settings.json")
+  printf '%s' "$first"
+}
+# A clone in each state: after a merge that is not pushed yet, a user whose own rules are committed or only in the
+# working file, and settings that miss the rules everywhere
+GR=$(mktemp -d)
+r() { git -C "$GR/$1" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false "${@:2}"; }
+OLD='{"permissions":{"deny":["Bash(git push -f:*)"]},"hooks":{"PreToolUse":[{"matcher":"Edit|Write|Bash|PowerShell","hooks":[{"command":"guard.sh"}]}]}}'
+NEW=$(jq -nc --argjson want "$WANT" '{permissions:{deny:$want},hooks:{PreToolUse:[{matcher:"Edit|Write|Bash|PowerShell|Read|Grep",hooks:[{command:"guard.sh"}]}]}}')
+OWN=$(printf '%s' "$NEW" | jq -c '.permissions.deny += ["Bash(ssh *)","Read(**/.env.*)"]')
+state() { # state NAME UPSTREAM HEAD WORKING
+  git init -q -b main "$GR/$1.up"; printf '%s' "$2" > "$GR/$1.up/settings.json"; r "$1.up" add .; r "$1.up" commit -qm "chore: a"
+  git clone -q "$GR/$1.up" "$GR/$1"; printf '%s' "$3" > "$GR/$1/settings.json"; r "$1" commit -qam "chore: b" >/dev/null 2>&1; printf '%s' "$4" > "$GR/$1/settings.json"
+}
+state merged "$OLD" "$NEW" "$OWN"; state committed "$NEW" "$OWN" "$OWN"; state working "$NEW" "$NEW" "$OWN"; state missing "$OLD" "$OLD" "$NEW"
+for n in merged committed working; do p=$(shipped "$GR/$n"); [ -z "$p" ] || { echo "FAIL the settings check, repo state '$n': $p"; FAIL=1; }; done
+[ -n "$(shipped "$GR/missing")" ] || { echo "FAIL the settings check passes when neither HEAD nor upstream has the rules"; FAIL=1; }
+rm -rf "$GR"
+p=$(shipped "$(dirname "${BASH_SOURCE[0]}")/.."); [ -z "$p" ] || { printf '%s\n' "$p" | sed 's/^/FAIL settings.json: /'; FAIL=1; }
 [ "$FAIL" -eq 0 ] && echo "guard: all cases pass"
 exit "$FAIL"
