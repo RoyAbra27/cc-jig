@@ -2,6 +2,8 @@
 # Run: bash ~/.claude/hooks/guard.test.sh
 GUARD="${GUARD:-$(dirname "${BASH_SOURCE[0]}")/guard.sh}"
 FAIL=0
+# Run from inside Orca, its variables would change a message; the case that needs one sets it itself
+for v in $(compgen -e | grep '^ORCA_'); do unset "$v"; done
 
 check() { # want cmd [tool, default Bash]
   local want="$1" cmd="$2" tool="${3:-Bash}" got
@@ -72,6 +74,16 @@ check 0 'echo "git push --force is blocked"'
 check 0 'rm file.txt'
 # A push that lands on main or master is the user's (CLAUDE.md Git Workflow); any other branch passes
 check 2 'git push origin main'
+# The block hands the push to the user as a ! command; inside Orca, where ! does not run, as a plain one
+push_msg() { # push_msg ORCA_USER_DATA_PATH ("-" leaves it unset) WANTED_WORDS: exit 2 and the exact message
+  local got rc want="Blocked by guard hook: this push lands on main or master, which only the user pushes. Commit, then give the user the push as $2 with the repo's absolute path."
+  got=$(jq -n '{tool_name: "Bash", tool_input: {command: "git push origin main"}}' \
+    | (unset ORCA_USER_DATA_PATH; [ "$1" = - ] || export ORCA_USER_DATA_PATH="$1"; env -u CLAUDE_JOB_DIR bash "$GUARD" 2>&1)); rc=$?
+  { [ "$rc" = 2 ] && [ "$got" = "$want" ]; } || { echo "FAIL push message with ORCA_USER_DATA_PATH '$1' (exit $rc): $got"; FAIL=1; }
+}
+push_msg - 'a ! command'
+push_msg '' 'a ! command'
+push_msg /x 'a plain command, without `!`, for a terminal tab,'
 check 2 'git push -u origin master'
 check 2 'git push origin HEAD:main'
 check 2 'git push origin +feat:refs/heads/main'

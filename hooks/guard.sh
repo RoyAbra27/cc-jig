@@ -333,7 +333,8 @@ if [ "$TOOL" = "Bash" ] || [ "$TOOL" = "PowerShell" ]; then
     S=${CMD//&&/$'\n'}; S=${S//||/$'\n'}; S=${S//;/$'\n'}; S=${S//|/$'\n'}; S=${S//&/$'\n'}
     while IFS= read -r l || [ -n "$l" ]; do
       if lands_on_main "$l"; then
-        echo "Blocked by guard hook: this push lands on main or master, which only the user pushes. Commit, then give the user the push as a ! command with the repo's absolute path." >&2
+        AS='a ! command'; [ -z "${ORCA_USER_DATA_PATH:-}" ] || AS='a plain command, without `!`, for a terminal tab,'  # ! does not run in an Orca chat
+        echo "Blocked by guard hook: this push lands on main or master, which only the user pushes. Commit, then give the user the push as $AS with the repo's absolute path." >&2
         exit 2
       fi
     done <<<"$S"
