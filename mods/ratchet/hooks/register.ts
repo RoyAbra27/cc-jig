@@ -5,7 +5,7 @@ export const CORRECTION =
   /^\s*(no|nope|wrong)\b|\b(don'?t|do not|stop|again|wrong|never|i told you|i said|not what i|that'?s not|why did you)\b|תפסיק|שוב|אמרתי|לא נכון|אל תעשה/i
 
 // A prompt that opens with the Orca app's own rules, or mail from another agent there: not the owner speaking.
-export const NOT_OWNER = /^(\[Orca|──── From: )/
+export const NOT_OWNER = /^(\[Orca|\[Your [A-Z]+\.md |──── From: )/
 
 export const THRESHOLD = 3
 export const NONE = 'none'
