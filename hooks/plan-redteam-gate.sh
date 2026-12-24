@@ -5,7 +5,7 @@
 # PostToolUse(Write|Edit) on a plan or spec file: reminder only (no single tool call means "about to
 # execute" there, so it cannot block), once per file and session.
 # Widened 2026-12-24 from docs/superpowers/{plans,specs}/ to any .md with plan, spec or design in its name:
-# a plan written elsewhere went to the user for approval with no review.
+# a plan written elsewhere went to the user for approval with no review. Not DESIGN.md: impeccable's design system file.
 IFS= read -r -d '' INPUT || true
 # Started jq for every Edit and Write; only a plan-mode exit or a .md with one of these words can concern this hook
 # (`superpowers`, not `docs/superpowers/`, so a JSON-escaped Windows path still reaches the checks below).
@@ -37,7 +37,7 @@ if [ "$TOOL" = "Write" ] || [ "$TOOL" = "Edit" ]; then
   F=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null | sed 's#\\#/#g')
   if [ -f "$F" ]; then BODY=$(cat "$F"); else BODY=$(printf '%s' "$INPUT" | jq -r '.tool_input.content // empty' 2>/dev/null); fi
   if printf '%s' "$F" | grep -qE 'docs/superpowers/(plans|specs)/[^/]+\.md$' \
-     || { printf '%s' "${F##*/}" | grep -qiE '(^|[^a-z0-9])(plan|spec|design)([^a-z0-9].*)?\.md$' \
+     || { ! printf '%s' "${F##*/}" | grep -qix 'design\.md' && printf '%s' "${F##*/}" | grep -qiE '(^|[^a-z0-9])(plan|spec|design)([^a-z0-9].*)?\.md$' \
           && { long "$BODY" || printf '%s' "$BODY" | grep -qE 'settings\.json|hooks/|skill-router|\.claude/(CLAUDE|skills|agents)'; }; }; then
     reviewed "$BODY" && exit 0
     SID=$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9-')

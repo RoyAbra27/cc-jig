@@ -40,6 +40,13 @@ plan 0 s1 skip-plan.md "$(printf 'red-team: skip - one key\n- set it in settings
 plan 0 s1 done-plan.md "$(steps 40; printf '## Red team\nno blockers')"
 plan 0 s1 explanation.md "$(steps 40)"
 plan 0 s1 worktree-setup-spec.md "$(echo "1. Read this repo's CLAUDE.md and package.json"; steps 14)"
+# DESIGN.md is the design system file impeccable writes, not a plan; a plan about a design still is one
+plan 0 s1 DESIGN.md "$(steps 40)"
+plan 0 s1 design.md "$(steps 40)"
+plan 1 s1 design-login.md "$(steps 40)"
+plan 1 s1 login-design.md "$(steps 40)"
+mkdir -p "$PG/docs/superpowers/specs"
+plan 1 s1 docs/superpowers/specs/DESIGN.md "$(steps 40)"
 # a draft too short to need a review does not use up the reminder
 plan 0 s1 grows-design.md "$(steps 2)"
 plan 1 s1 grows-design.md "$(steps 31)"
