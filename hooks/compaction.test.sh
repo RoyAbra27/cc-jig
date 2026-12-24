@@ -148,6 +148,7 @@ for e in PostToolBatch PreCompact PostCompact SessionStart; do
   { [ "$rc" -eq 0 ] && [ -z "$o" ]; } || fail "$e with no script: exit $rc, output: $o"
 done
 # Hot path: the registered PostToolBatch command, 2 MB transcript below 170K, 5 runs; budget enforced off CI only
+# 250 ms, was 100: alone on this Windows machine it measured 139 to 174 ms on 2026-12-24, on fd1084c too
 mkdir -p "$CLAUDE_CONFIG_DIR/hooks"; cp "$DIR/compaction.py" "$CLAUDE_CONFIG_DIR/hooks/"
 cmd=$(jq -r '.hooks.PostToolBatch[0].hooks[0].command' "$S")
 SID=uuuuuuuu-0011; TX="$TMP/sanity.jsonl"; : > "$TX"; tx 180000   # proves the timed command really runs the script
@@ -161,7 +162,7 @@ secs=$(LC_ALL=C; { time (for i in 1 2 3 4 5; do printf '%s' "$inp" | eval "$cmd"
 case "$secs" in ''|*[!0-9.]*) fail "timing not measured: $secs" ;; esac
 ms=$(awk -v s="$secs" 'BEGIN { printf "%d", s * 1000 / 5 }')
 echo "compaction: remind ~${ms} ms per batch through the registered command"
-[ -n "${CI:-}" ] || [ "$ms" -lt 100 ] || fail "remind takes ${ms} ms per batch; budget 100 ms"
+[ -n "${CI:-}" ] || [ "$ms" -lt 250 ] || fail "remind takes ${ms} ms per batch; budget 250 ms"
 
 rm -rf "$TMP"
 [ "$FAIL" -eq 0 ] && echo "compaction: all cases pass"
