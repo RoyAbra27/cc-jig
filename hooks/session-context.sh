@@ -33,10 +33,14 @@ context() {
     echo "- Branch: $(git branch --show-current 2>/dev/null)"
     echo "- Recent commits:"
     git log --oneline -5 2>/dev/null | sed 's/^/    /'
-    CHANGES=$(git status --short 2>/dev/null | head -20)
+    ALL=$(git status --short 2>/dev/null)
+    CHANGES=$(printf '%s\n' "$ALL" | head -20)
     if [ -n "$CHANGES" ]; then
       echo "- Uncommitted changes:"
+      # \001, the number of changed files, the list, \001: marks for FIT below, which takes them out again
+      printf '\001%s\n' "$(printf '%s\n' "$ALL" | grep -c .)"
       printf '%s\n' "$CHANGES" | sed 's/^/    /'
+      printf '\001'
     fi
   fi
 
@@ -55,6 +59,7 @@ context() {
   # same way the superpowers plugin injects using-superpowers. Revised 2026-11-11: no
   # <EXTREMELY_IMPORTANT> wrapper; Claude 5 models over-apply shouted rules (claude.dev
   # context-engineering post, 2026-07-24).
+  printf '\002'
   ROUTER="$HOOK_DIR/skill-router.md"
   if [ -f "$ROUTER" ]; then
     echo
@@ -70,7 +75,27 @@ context() {
   fi
 }
 
+# Added 2026-12-24: Claude Code swaps context over 10,000 characters for a file path and a 2,000 character preview, and
+# the router goes with it. Over MAX, list fewer changed files and say how many are left out; if that is not enough, cut
+# the end of the working state. The part after \002, the router and the Orca rules, always stays whole.
+FIT='def lines: rtrimstr("\n") | split("\n");
+  (split("\u0002") | [.[0], (.[1:] | join(""))]) as [$state, $rules]
+  | ($max - ($rules | length)) as $room
+  | ($state | split("\u0001")) as $p
+  | (if ($p | length) == 3 then ($p[1] | lines) else null end) as $l
+  | (if $l == null then $state else $p[0] + ($l[1:] | map(. + "\n") | join("")) + $p[2] end) as $full
+  | if ($full | length) <= $room then $full
+    else (if $l == null then $full else
+        ($l[1:]) as $files
+        | first(range(($files | length) - 1; -1; -1) as $n
+            | $p[0] + ($files[:$n] + ["    (\(($l[0] | tonumber) - $n) more changed files: git status --short)"] | map(. + "\n") | join("")) + $p[2]
+            | select($n == 0 or length <= $room))
+      end)
+      | if length <= $room then . else .[:$room - 20] + "\n(cut to fit)\n" end
+    end
+  | . + $rules'
+
 MSG=""
 [ -n "$REVIEW_DUE" ] && MSG="Weekly setup review is due ($REVIEW_WEEK): skill usage, /doctor, what Claude got wrong, memory prune."
-context | jq -Rs --arg msg "$MSG" '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: .}} + (if $msg != "" then {systemMessage: $msg} else {} end)'
+context | jq -Rs --arg msg "$MSG" --argjson max 9500 "($FIT) as \$text | "'{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $text}} + (if $msg != "" then {systemMessage: $msg} else {} end)'
 exit 0

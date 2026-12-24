@@ -95,6 +95,39 @@ rows=$(printf '%s\n' "$out" | grep '^|')
 ORCA_FILE=$(cat "$DIR/skill-router.orca.md" 2>/dev/null)
 { [ -n "$ORCA_FILE" ] && [[ "$out" == *"$ORCA_FILE" ]]; } || { echo "FAIL session-context in Orca does not end with skill-router.orca.md"; FAIL=1; }
 grep -q 'any rule that asks for a `!` block' "$DIR/skill-router.orca.md" || { echo "FAIL skill-router.orca.md does not say it wins over the rules that ask for a \`!\` block"; FAIL=1; }
+# Claude Code swaps context over 10,000 characters for a file path and a preview, router included. A busy start (a long
+# list of changed files, the weekly review and the trial step due) has to stay under it by listing fewer files
+git init -q "$OR/repo"; git -C "$OR/repo" config user.email a@example.com; git -C "$OR/repo" config user.name a
+for i in 1 2 3 4 5; do git -C "$OR/repo" commit -q --allow-empty -m "feat(settings): add the panel for account number $i to the page"; done
+start() { # start ORCA_USER_DATA_PATH ("-" leaves it unset): the whole context for the repo
+  jq -n --arg d "$OR/repo" '{hook_event_name:"SessionStart",source:"startup",cwd:$d}' \
+    | (unset ORCA_USER_DATA_PATH; [ "$1" = - ] || export ORCA_USER_DATA_PATH="$1"; HOME="$OR/busy" CLAUDE_CONFIG_DIR="$OR/busy" bash "$DIR/session-context.sh") \
+    | jq -r '.hookSpecificOutput.additionalContext' | tr -d '\r'
+}
+fits() { # fits NAME TEXT ENDING: at most 9,500 characters, and the router and all after it are whole
+  local n; n=$(printf '%s' "$2" | jq -Rs length)
+  { [ "$n" -le 9500 ] && [[ "$2" == *"$3" ]]; } || { echo "FAIL session-context, $1: $n characters, or a cut router"; FAIL=1; }
+}
+mkdir "$OR/busy"
+for i in $(seq 10 34); do echo x > "$OR/repo/settings-panel-number-$i-for-the-account-page.component.ts"; done
+git -C "$OR/repo" add . 2>/dev/null  # line-ending notices on Windows
+out=$(start -)
+{ [ "$(printf '%s\n' "$out" | grep -c '^    A  settings-panel')" = 20 ] && ! printf '%s' "$out" | grep -q 'more changed files'; } \
+  || { echo "FAIL session-context shortened a list that fits"; FAIL=1; }
+mkdir "$OR/busy/reviews" "$OR/busy/metrics"; echo '{}' > "$OR/busy/metrics/baseline-2026-11-24.json"; : > "$OR/busy/.setup-review-since"
+"$(command -v python || command -v python3)" -c 'import os,sys,time; t=time.time()-8*86400; os.utime(sys.argv[1],(t,t))' "$OR/busy/.setup-review-since"
+ROUTERS="$(grep -v '^| Drive or screenshot a web page' "$DIR/skill-router.md")
+
+$ORCA_FILE"
+out=$(start /x); fits "busy start in Orca" "$out" "$ROUTERS"
+listed=$(printf '%s\n' "$out" | grep -c '^    A  settings-panel'); left=$(printf '%s\n' "$out" | sed -n 's/^    (\([0-9]*\) more changed files.*/\1/p')
+{ [ "$listed" -gt 0 ] && [ "$((listed + ${left:-0}))" = 25 ]; } || { echo "FAIL session-context lists $listed of 25 changed files and says ${left:-nothing} left out"; FAIL=1; }
+printf '%s' "$out" | grep -q 'When done: touch' || { echo "FAIL session-context cut the weekly review text"; FAIL=1; }
+fits "busy start outside Orca" "$(start -)" "$SHIPPED"
+# with nothing left to drop from the list, the state before the router gives way, never the router
+for i in 1 2 3 4 5; do git -C "$OR/repo" commit -q --allow-empty -m "$(head -c 900 /dev/zero | tr '\0' 'm')"; done
+fits "five endless commit subjects" "$(start /x)" "$ROUTERS"
+rm -rf "$OR/repo"
 find "$OR" -type f -delete; find "$OR" -depth -type d -exec rmdir {} \;
 hook 0 lint-on-save.sh '{"tool_name":"Edit","tool_input":{"file_path":"/tmp/x.md"}}'
 # A prompt file edit in a config repo runs that repo's text checks and returns failures as context, exit 0
