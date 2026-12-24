@@ -53,3 +53,13 @@ sessions/
 /skills/android-viewsystem-foundations/
 /skills/copywriting/
 /agents/impeccable-*.md
+# Orca's own skills, installed by the Orca app as links: no trailing slash, which would match only real folders
+/skills/orca-cli
+/skills/orca-computer-use
+/skills/orca-emulator
+/skills/orca-emulator-android
+/skills/orca-jira
+/skills/orca-linear
+/skills/orca-per-workspace-env
+/skills/orca-plugin-authoring
+/skills/orchestration

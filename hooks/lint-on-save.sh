@@ -4,7 +4,7 @@
 # Non-blocking by contract: always exit 0 so a formatter never blocks Claude.
 set -o pipefail
 IFS= read -r -d '' INPUT || true
-# Only TS/JS files and the prompt files below (CLAUDE.md, skill-router.md, SKILL.md, agents/*.md: all .md) can
+# Only TS/JS files and the prompt files below (CLAUDE.md, the router files, SKILL.md, agents/*.md: all .md) can
 # matter; skip jq for anything else. A JSON string ends its path with a quote, so test the ending with one.
 case "$INPUT" in
   *.ts\"*|*.tsx\"*|*.js\"*|*.jsx\"*|*.mjs\"*|*.cjs\"*|*.md\"*) ;;
@@ -18,7 +18,7 @@ FILE=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // empty' 2>/dev/null
 # only in CI. Failures come back as context; this never blocks.
 F=$(printf '%s' "$FILE" | tr '\\' '/')
 case "$F" in
-  */CLAUDE.md|*/hooks/skill-router.md|*/skills/*/SKILL.md|*/agents/*.md)
+  */CLAUDE.md|*/hooks/skill-router.md|*/hooks/skill-router.orca.md|*/skills/*/SKILL.md|*/agents/*.md)
     D=$(dirname "$F")
     PY=$(command -v python || command -v python3) || exit 0
     for up in "$D" "$(dirname "$D")" "$(dirname "$(dirname "$D")")"; do

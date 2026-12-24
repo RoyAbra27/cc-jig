@@ -37,7 +37,7 @@ Install cc-jig (https://github.com/RoyAbra27/cc-jig) into ~/.claude.
 
 | Part | What it does |
 |---|---|
-| Hooks | `guard.sh` blocks destructive commands, secret leaks and risky edits; `plan-redteam-gate.sh` makes plans survive an attack; `costly_loop.py` stops blind retry loops; `lint-on-save.sh` runs your project's linters; `compaction.py` keeps a handoff file that survives compaction; `no-questions.sh` turns question dialogs off until you say "you can ask" or "grill"; `session-context.sh` loads the skill router and the repo's working state at session start |
+| Hooks | `guard.sh` blocks destructive commands, secret leaks and risky edits; `plan-redteam-gate.sh` makes plans survive an attack; `costly_loop.py` stops blind retry loops; `lint-on-save.sh` runs your project's linters; `compaction.py` keeps a handoff file that survives compaction; `no-questions.sh` turns question dialogs off until you say "you can ask" or "grill"; `session-context.sh` loads the skill router and the repo's working state at session start (inside the Orca app, `skill-router.orca.md` takes the place of the router's web page row) |
 | Skills | `plan-redteam`, `consult`, `debugging-protocol`, `branch-audit`, `buy-vs-build`, `testing-workflow` and more; `hooks/skill-router.md` says when each fires |
 | Agents | `builder`, `explore-cheap`, research, critic and consult agents |
 | Commands | `/save-session`, `/resume-session`, `/reflect` |

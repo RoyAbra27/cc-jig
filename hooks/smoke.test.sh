@@ -3,6 +3,8 @@
 # Every hook on a sample input, plus the install-skills frontmatter patch. CI runs this on macOS and Linux.
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FAIL=0
+# Run from inside Orca, its variables would change what the hooks print; a case that needs one sets it itself
+for v in $(compgen -e | grep '^ORCA_'); do unset "$v"; done
 
 hook() {
   local want="$1" name="$2" input="$3" got err
@@ -42,6 +44,28 @@ PY=$(command -v python || command -v python3)
 mkdir "$SCH/reviews"
 [ "$(sc)" = 0 ] && { echo "FAIL session-context skips the review after a week"; FAIL=1; }
 rm -rf "$SCH"
+# The router part of the context: skill-router.md as it is, unless ORCA_USER_DATA_PATH says this is Orca, where the
+# web page row makes way for skill-router.orca.md
+OR=$(mktemp -d); mkdir -p "$OR/hooks" "$OR/cfg"
+cp "$DIR/session-context.sh" "$DIR/skill-router.md" "$DIR/costly_loop.py" "$OR/hooks/"
+router() { # router ORCA_USER_DATA_PATH HOOKS_DIR ("-" leaves the variable unset)
+  printf '%s' '{"hook_event_name":"SessionStart","source":"startup"}' \
+    | (unset ORCA_USER_DATA_PATH; [ "$1" = - ] || export ORCA_USER_DATA_PATH="$1"; HOME="$OR/cfg" CLAUDE_CONFIG_DIR="$OR/cfg" bash "$2/session-context.sh") \
+    | jq -r '.hookSpecificOutput.additionalContext' | tr -d '\r' | sed -n '/^## Skill and agent router/,$p'
+}
+SHIPPED=$(cat "$DIR/skill-router.md")
+[ "$(grep -c '^| Drive or screenshot a web page' "$DIR/skill-router.md")" = 1 ] \
+  || { echo "FAIL skill-router.md needs exactly one row that starts '| Drive or screenshot a web page': session-context.sh drops it inside Orca"; FAIL=1; }
+[ "$(router - "$DIR")" = "$SHIPPED" ] || { echo "FAIL session-context outside Orca prints more or less than skill-router.md"; FAIL=1; }
+[ "$(router '' "$DIR")" = "$SHIPPED" ] || { echo "FAIL session-context with an empty ORCA_USER_DATA_PATH prints more or less than skill-router.md"; FAIL=1; }
+[ "$(router /x "$OR/hooks")" = "$SHIPPED" ] || { echo "FAIL session-context in Orca without skill-router.orca.md does not fall back to skill-router.md"; FAIL=1; }
+out=$(router /x "$DIR")
+rows=$(printf '%s\n' "$out" | grep '^|')
+{ [ "$(printf '%s\n' "$rows" | grep -c .)" -eq $(($(grep -c '^|' "$DIR/skill-router.md") - 1)) ] && ! printf '%s' "$rows" | grep -q 'agent-browser'; } \
+  || { echo "FAIL session-context in Orca does not drop exactly the web page row"; FAIL=1; }
+ORCA_FILE=$(cat "$DIR/skill-router.orca.md" 2>/dev/null)
+{ [ -n "$ORCA_FILE" ] && [[ "$out" == *"$ORCA_FILE" ]]; } || { echo "FAIL session-context in Orca does not end with skill-router.orca.md"; FAIL=1; }
+find "$OR" -type f -delete; find "$OR" -depth -type d -exec rmdir {} \;
 hook 0 lint-on-save.sh '{"tool_name":"Edit","tool_input":{"file_path":"/tmp/x.md"}}'
 # A prompt file edit in a config repo runs that repo's text checks and returns failures as context, exit 0
 LS=$(mktemp -d); mkdir -p "$LS/hooks" "$LS/scripts"
@@ -49,6 +73,9 @@ cp "$DIR/text_check.py" "$DIR/guard.sh" "$LS/hooks/"; : > "$LS/.gitignore"; : > 
 head -c 20000 /dev/zero | tr '\0' 'a' > "$LS/CLAUDE.md"
 out=$(jq -n --arg f "$LS/CLAUDE.md" '{tool_name: "Edit", tool_input: {file_path: $f}}' | bash "$DIR/lint-on-save.sh"); rc=$?
 { [ "$rc" -eq 0 ] && printf '%s' "$out" | jq -e '.hookSpecificOutput.additionalContext | test("CLAUDE_MD_MAX")' >/dev/null; } || { echo "FAIL lint-on-save did not report the text check (exit $rc): $out"; FAIL=1; }
+printf '`gone-skill`\n' > "$LS/hooks/skill-router.orca.md"
+out=$(jq -n --arg f "$LS/hooks/skill-router.orca.md" '{tool_name: "Edit", tool_input: {file_path: $f}}' | bash "$DIR/lint-on-save.sh")
+printf '%s' "$out" | grep -q 'skill-router.orca.md names' || { echo "FAIL lint-on-save does not check skill-router.orca.md: $out"; FAIL=1; }
 find "$LS" -type f -delete; find "$LS" -depth -type d -exec rmdir {} \;
 hook 0 session-context.sh '{"hook_event_name":"SessionStart","source":"startup"}'
 

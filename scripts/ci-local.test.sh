@@ -69,8 +69,8 @@ expect "a ref can be named" 0 "all steps pass" "${CI[@]}" fix/y
 expect "the tested branch goes to main" 0 "" g push -q origin fix/y:main
 
 g checkout -q -b test/env fix/y
-echo '[ -z "${PYTHONUTF8:-}${CLAUDE_X:-}" ]' > "$R/hooks/two.test.sh"; g commit -qam "test: env"
-expect "variables Claude Code sets do not reach a suite" 0 "all steps pass" env PYTHONUTF8=1 CLAUDE_X=1 "${CI[@]}"
+echo '[ -z "${PYTHONUTF8:-}${CLAUDE_X:-}${ORCA_X:-}" ]' > "$R/hooks/two.test.sh"; g commit -qam "test: env"
+expect "variables Claude Code and Orca set do not reach a suite" 0 "all steps pass" env PYTHONUTF8=1 CLAUDE_X=1 ORCA_X=1 "${CI[@]}"
 
 g checkout -q -b test/names fix/y
 echo 'exit 1' > "$R/scripts/two.test.sh"

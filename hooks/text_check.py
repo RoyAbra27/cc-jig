@@ -7,9 +7,10 @@ lint-on-save.sh runs this after an edit to a prompt file, so it has to stay one 
 import json, os, re, subprocess, sys
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROUTER_MAX = 5600  # bytes; skill-router.md is injected at every session start
+# bytes; injected at every session start (the second one only inside Orca)
+ROUTER_MAX = {"skill-router.md": 5600, "skill-router.orca.md": 1500}
 DESC_MAX = 12000  # bytes; our skill and agent descriptions are listed on every request (third-party ones not counted)
-TOOLS = {"agent-browser", "claude-in-chrome", "close", "ponytail-review"}  # bare router names that are not skills here
+TOOLS = {"agent-browser", "claude-in-chrome", "close", "orca", "ponytail-review"}  # bare router names that are not skills here
 fails = []
 
 
@@ -36,13 +37,22 @@ def exists(*parts):
     return os.path.exists(os.path.join(R, *parts))
 
 
+def is_link(path):
+    # a junction is Windows only, and Python before 3.12 has no name for it
+    return os.path.islink(path) or getattr(os.path, "isjunction", os.path.islink)(path)
+
+
 # Third-party skills are installed from upstream and git-ignored; everything else under skills/ is ours.
 third = set(re.findall(r"^/skills/([a-z0-9-]+)/$", read(".gitignore"), re.M)) - {"synced"}
+# Skills another program installs (the Orca app): ignored by name without a trailing slash, or a link.
+foreign = set(re.findall(r"^/skills/([a-z0-9-]+)$", read(".gitignore"), re.M))
 skills_dir = os.path.join(R, "skills")
 own_skills = set()
 listing = 0
 for name in sorted(os.listdir(skills_dir)) if os.path.isdir(skills_dir) else []:
-    if name in third or name == "synced" or name.endswith("-workspace") or not exists("skills", name, "SKILL.md"):
+    if name in third | foreign or name == "synced" or name.endswith("-workspace") or not exists("skills", name, "SKILL.md"):
+        continue
+    if is_link(os.path.join(skills_dir, name)):
         continue
     own_skills.add(name)
     text = read("skills", name, "SKILL.md")
@@ -79,19 +89,22 @@ if listing > DESC_MAX:
 
 # Router: every bare name it tells Claude to reach for exists. Plugin skills (name:skill) and slash commands
 # are not checked. One direction only: whether a skill needs a row is a judgment the weekly review covers.
-if exists("hooks", "skill-router.md"):
-    router = read("hooks", "skill-router.md")
-    known = own_skills | own_agents | third | TOOLS
-    named = set()
+# skill-router.orca.md has no table, so there every bare name counts.
+for file, limit in ROUTER_MAX.items():
+    if not exists("hooks", file):
+        continue
+    router = read("hooks", file)
+    known = own_skills | own_agents | third | foreign | TOOLS
+    named = set() if "|---" in router else set(re.findall(r"`([a-z][a-z0-9-]*)`", router))
     for line in router.split("\n"):
         cells = line.strip().strip("|").split("|")
         if len(cells) >= 2 and cells[0].strip() not in ("Situation", "") and set(cells[0].strip()) - {"-"}:
             named |= set(re.findall(r"`([a-z][a-z0-9-]*)`", cells[1]))
     for name in sorted(named - known):
-        fails.append(f"skill-router.md names `{name}`, which is not a skill or agent here (renamed or removed?)")
+        fails.append(f"{file} names `{name}`, which is not a skill or agent here (renamed or removed?)")
     size = len(router.encode("utf-8"))
-    if size > ROUTER_MAX:
-        fails.append(f"skill-router.md is {size} bytes, over {ROUTER_MAX}: it loads on every request, so merge or cut a row before adding one")
+    if size > limit:
+        fails.append(f"{file} is {size} bytes, over {limit}: it loads on every request, so merge or cut a row before adding one")
 
 # Third-party skills: an ignore line, an install line and a README credit go together.
 install, readme = read("scripts", "install-skills.sh"), read("README.md")

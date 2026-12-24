@@ -7,8 +7,8 @@
 set -uo pipefail
 # a git hook or an outer git command must not point the clones at this repo
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
-# CI has none of what Claude Code sets; PYTHONUTF8, for one, hides encoding bugs that fail on the Windows runner
-for v in $(compgen -e | grep -E '^(CLAUDE|PYTHON|NODE_OPTIONS$)'); do unset "$v"; done
+# CI has none of what Claude Code or Orca sets; PYTHONUTF8, for one, hides encoding bugs that fail on the Windows runner
+for v in $(compgen -e | grep -E '^(CLAUDE|ORCA_|PYTHON|NODE_OPTIONS$)'); do unset "$v"; done
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 YML=.github/workflows/hooks.yml
 

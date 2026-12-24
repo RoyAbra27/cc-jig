@@ -58,7 +58,15 @@ context() {
   ROUTER="$HOOK_DIR/skill-router.md"
   if [ -f "$ROUTER" ]; then
     echo
-    cat "$ROUTER"
+    # Added 2026-12-24: inside Orca (it sets this variable in its chats and its terminals) the web page row names the
+    # wrong browser, so it makes way for Orca's own rules.
+    if [ -n "${ORCA_USER_DATA_PATH:-}" ] && [ -f "$HOOK_DIR/skill-router.orca.md" ]; then
+      grep -v '^| Drive or screenshot a web page' "$ROUTER"
+      echo
+      cat "$HOOK_DIR/skill-router.orca.md"
+    else
+      cat "$ROUTER"
+    fi
   fi
 }
 
