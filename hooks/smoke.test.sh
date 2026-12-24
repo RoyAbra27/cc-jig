@@ -94,6 +94,7 @@ rows=$(printf '%s\n' "$out" | grep '^|')
   || { echo "FAIL session-context in Orca does not drop exactly the web page row"; FAIL=1; }
 ORCA_FILE=$(cat "$DIR/skill-router.orca.md" 2>/dev/null)
 { [ -n "$ORCA_FILE" ] && [[ "$out" == *"$ORCA_FILE" ]]; } || { echo "FAIL session-context in Orca does not end with skill-router.orca.md"; FAIL=1; }
+grep -q 'any rule that asks for a `!` block' "$DIR/skill-router.orca.md" || { echo "FAIL skill-router.orca.md does not say it wins over the rules that ask for a \`!\` block"; FAIL=1; }
 find "$OR" -type f -delete; find "$OR" -depth -type d -exec rmdir {} \;
 hook 0 lint-on-save.sh '{"tool_name":"Edit","tool_input":{"file_path":"/tmp/x.md"}}'
 # A prompt file edit in a config repo runs that repo's text checks and returns failures as context, exit 0
