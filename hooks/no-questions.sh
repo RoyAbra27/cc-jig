@@ -17,6 +17,17 @@ case "$EVENT" in
     # Harness-injected prompts (task notifications, subagent reports) are not the user speaking.
     # Narrowed 2026-11-25: only those tags, not every prompt starting with "<" (a pasted <div> is the user).
     case "$PROMPT" in "<subagent"*|*"<task-notification>"*) exit 0 ;; esac
+    # Added 2026-12-24: inside Orca a prompt can open with Orca's own "[Orca ...]" blocks, whose rules also say "don't
+    # ask", and mail from other agents arrives as a prompt. The owner's words follow the last "]" with a blank line
+    # after it; in mail, or with no such line, they cannot be told apart, so nothing changes.
+    if [ -n "${ORCA_USER_DATA_PATH:-}" ]; then
+      PROMPT=${PROMPT//$'\r'/} CLOSE=$']\n\n'
+      case $'\n'"$PROMPT" in *$'\n'"──── From: "*) exit 0 ;; esac
+      if [[ $PROMPT == "[Orca"* ]]; then
+        [[ $PROMPT == *"$CLOSE"* ]] || exit 0
+        PROMPT=${PROMPT##*"$CLOSE"}
+      fi
+    fi
     # "don't ask me" also holds "ask me", so the refusal is tested first.
     if printf '%s' "$PROMPT" | grep -qiE "(don'?t|do not|no need to|without) ask(ing)?( me)?( any)?( more)?( questions?)?|no questions|בלי שאלות|אל תשאל"; then
       rm -f "$FLAG"

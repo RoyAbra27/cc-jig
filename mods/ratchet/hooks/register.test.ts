@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { CORRECTION, bump, count, headingsOf, list, notice } from './register'
+import { CORRECTION, NOT_OWNER, bump, count, headingsOf, list, notice } from './register'
 
 test('prefilter catches corrections and skips plain asks', async () => {
   for (const t of ["No, use the other file", "don't add a README", 'stop doing that', 'you did it again', 'I told you twice', 'that is wrong'])
@@ -88,4 +88,33 @@ test('a count another session wrote between read and write is kept, not overwrit
   const r = await count($ as never, 'A', 'no')
   expect(r?.store.counts).toEqual({ A: 2, B: 1 })
   expect(JSON.parse(file).counts).toEqual({ A: 2, B: 1 })
+})
+
+test("Orca's own text and mail from other agents are not the owner's corrections", async ($, on) => {
+  const asked: string[] = []
+  on('env.get', (_, e) => ({ value: e.name === 'USERPROFILE' ? '/home/t' : undefined }))
+  on('fs.read', (_, e) => ({ value: e.path.endsWith('CLAUDE.md') ? '## Routing\n' : '{"counts":{}}' }))
+  on('model.classify', (_, e) => {
+    asked.push(JSON.stringify(e))
+    return { value: 'none' }
+  })
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('command.register', () => ({ value: { command: 'ratchet' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const submit = async (text: string) => {
+    await $.prompt.submit({ text, origin: { kind: 'composer' } } as never)
+    for (let k = 0; k < 500; k++) await Promise.resolve()
+  }
+  const orca = [
+    "[Orca rules update: the instructions below replace all earlier ones.]\n\n- Don't ask how to check in.\n\nbuild it",
+    '──── From: WORKER_1 (worker_1) (status) ────\nSubject: done\nThe test was wrong again.',
+  ]
+  for (const t of orca) {
+    expect(NOT_OWNER.test(t)).toBe(true)
+    await submit(t)
+  }
+  expect(asked.length).toBe(0)
+  await submit("no, don't use Orca's [Orca] tag there")
+  expect(asked.length).toBe(1)
 })

@@ -4,6 +4,9 @@ import type { Register } from 'claude-code'
 export const CORRECTION =
   /^\s*(no|nope|wrong)\b|\b(don'?t|do not|stop|again|wrong|never|i told you|i said|not what i|that'?s not|why did you)\b|תפסיק|שוב|אמרתי|לא נכון|אל תעשה/i
 
+// A prompt that opens with the Orca app's own rules, or mail from another agent there: not the owner speaking.
+export const NOT_OWNER = /^(\[Orca|──── From: )/
+
 export const THRESHOLD = 3
 export const NONE = 'none'
 
@@ -88,8 +91,8 @@ export const register: Register = on => {
   on('command.run', { command: 'ratchet' }, async $ => ({ text: list(await load($)) }))
 
   on('prompt.submit', async ($, e, next) => {
-    // Skip slash commands, meta prompts and anything that does not look like a correction.
-    if (!e.command && !e.isMeta && CORRECTION.test(e.text)) {
+    // Skip slash commands, meta prompts, Orca's own text and anything that does not look like a correction.
+    if (!e.command && !e.isMeta && !NOT_OWNER.test(e.text) && CORRECTION.test(e.text)) {
       void (async () => {
         try {
           const md = await $.fs.read(`${await home($)}/.claude/CLAUDE.md`)

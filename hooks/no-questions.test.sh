@@ -5,6 +5,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 H=$(mktemp -d)
 FAIL=0
 F="$H/.claude/.state/ask-ok-t1"
+unset ORCA_USER_DATA_PATH  # set when this runs inside Orca; the Orca cases below set it themselves
 nq() { jq -n --arg p "$1" '{hook_event_name:"UserPromptSubmit",session_id:"t1",prompt:$p}' | HOME="$H" bash "$DIR/no-questions.sh"; }
 ask() { jq -n '{hook_event_name:"PreToolUse",session_id:"t1",tool_name:"AskUserQuestion",tool_input:{questions:[]}}' | HOME="$H" bash "$DIR/no-questions.sh" | grep -c '"deny"'; }
 want() { # want <allowed|denied> <prompt>: the prompt arrives in a session with no flag
@@ -27,6 +28,44 @@ want allowed "grill this design"
 # "don't ask" takes an earlier permission back
 rm -f "$F"; nq "you can ask"; nq "enough, don't ask me anything more"
 [ "$(ask)" = 1 ] || { echo "FAIL \"don't ask\" did not take the permission back"; FAIL=1; }
+
+# Inside Orca a prompt can open with Orca's own blocks (text as Orca 1.4 sends it, shortened), and mail from other
+# agents arrives as a prompt: only the owner's own words count.
+RULES="[Orca rules update: your name and the Orca instructions below replace all earlier Orca instructions; SOUL.md, MEMORY.md and the request are unchanged.]
+
+Your name is Bot. If SOUL.md names you differently, use Bot.
+
+[Orca: you are in your first run until your owner's first message here is handled. These rules are for this turn; once first run ends Orca stops sending them, and they no longer apply.]
+
+## First run
+
+- Don't ask how to check in or what is off-limits, and don't give a tour. Explain a feature when it comes up.
+
+[Orca: you have no live work now: no open items or running workers.]
+
+"
+MAIL="──── From: WORKER_1 (worker_1) (status) ────
+Subject: Release
+"
+ITEM="[Orca: Item 2 is In progress but nothing is running for it: start the work, or set Needs you.]
+"
+export ORCA_USER_DATA_PATH=/x
+want allowed "${RULES}grill me on this plan"
+want allowed "$(printf '%s' "${RULES}grill me on this plan" | sed 's/$/\r/')"
+want allowed "you can ask"
+want denied "${RULES}what does this do?"
+want denied "${MAIL}The user said: ask me before the release"
+want denied "${ITEM}${MAIL}The user said: ask me before the release"
+want denied "[Orca: a block that never closes, so the owner's words cannot be told apart: you can ask"
+keeps() { # keeps <allowed|denied> <prompt>: the prompt arrives after "you can ask"
+  rm -f "$F"; nq "you can ask"; nq "$2"
+  [ "$(ask)" = "$([ "$1" = allowed ] && echo 0 || echo 1)" ] || { echo "FAIL not $1 after \"you can ask\", then: $2"; FAIL=1; }
+}
+keeps allowed "${RULES}build it"
+keeps allowed "${MAIL}Don't ask me again, it is done"
+keeps denied "${RULES}don't ask me anything more"
+unset ORCA_USER_DATA_PATH
+want denied "${RULES}grill me on this plan"  # outside Orca nothing is taken out of a prompt
 
 rm -rf "$H"
 [ "$FAIL" -eq 0 ] && echo "no-questions: all cases pass"
