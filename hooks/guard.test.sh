@@ -625,5 +625,23 @@ printf '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | env PATH="$NOJQ" "
 rmdir "$NOJQ"
 printf 'not json' | bash "$GUARD" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL non-JSON input passes"; FAIL=1; }
 printf '{"tool_input":{"command":"ls"}}' | bash "$GUARD" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL input without tool_name passes"; FAIL=1; }
+
+# settings.json as cc-jig ships it (a user's working file holds their own rules): the guard sees Read and Grep, and
+# secret files are denied by name. `~/` and `//` make a rule hold outside the project too; no `.env.*` or `secrets.*`,
+# which would also refuse .env.example and src/secrets.py. guard.sh does not judge a Read of these files.
+ROOT="$(dirname "${BASH_SOURCE[0]}")/.."
+SHIPPED=$(git -C "$ROOT" show '@{u}:settings.json' 2>/dev/null || git -C "$ROOT" show HEAD:settings.json 2>/dev/null || cat "$ROOT/settings.json")
+has() { printf '%s' "$SHIPPED" | jq -e --arg v "$1" "$2" >/dev/null || { echo "FAIL settings.json: $3 $1"; FAIL=1; }; }
+for t in Bash PowerShell Edit Write Read Grep; do
+  has "$t" 'any(.hooks.PreToolUse[] | select(any(.hooks[].command; test("guard\\.sh"))) | .matcher | split("|")[]; . == $v)' "guard.sh does not run on"
+done
+for r in 'Read(~/.ssh/**)' 'Read(~/.aws/**)' 'Read(~/.gnupg/**)' 'Read(//**/.env)' 'Read(//**/.env.local)' 'Read(//**/.env.*.local)' \
+  'Read(//**/.env.development)' 'Read(//**/.env.production)' 'Read(//**/.env.staging)' 'Read(//**/.env.test)' 'Read(//**/credentials.json)' \
+  'Read(//**/secrets.json)' 'Read(//**/secrets.yml)' 'Read(//**/secrets.yaml)' 'Read(//**/secrets.toml)' 'Read(//**/secrets.env)' 'Bash(curl * | bash*)'; do
+  has "$r" '.permissions.deny | index($v)' "no deny rule"
+done
+for r in '.env.*)' 'secrets.*)' 'ssh *' 'scp *' 'Users'; do
+  has "$r" '.permissions.deny | all(contains($v) | not)' "a deny rule for every user holds"
+done
 [ "$FAIL" -eq 0 ] && echo "guard: all cases pass"
 exit "$FAIL"
