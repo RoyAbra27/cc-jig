@@ -22,6 +22,28 @@ LONG=$(jq -n --arg p "$(printf '# P\nred-team: skip - tiny\n'; for i in $(seq 1 
 hook 2 plan-redteam-gate.sh "$LONG"
 err=$(printf '%s' '{"tool_name":"Write","tool_input":{"file_path":"/x/docs/superpowers/plans/p.md"}}' | bash "$DIR/plan-redteam-gate.sh")
 printf '%s' "$err" | grep -q '30 non-blank lines or fewer' || { echo "FAIL plan reminder omits the skip limit: $err"; FAIL=1; }
+# A plan written anywhere gets one reminder per file and session, once it is long enough or touches the Claude setup
+PG=$(mktemp -d)
+steps() { for i in $(seq "$1"); do echo "- step $i"; done; }
+plan() { # plan WANT SESSION NAME TEXT: write the file, then the hook as after an Edit; WANT reminders (0 or 1)
+  local got; printf '%s\n' "$4" > "$PG/$3"
+  got=$(jq -n --arg f "$PG/$3" --arg s "$2" '{hook_event_name:"PostToolUse",session_id:$s,tool_name:"Edit",tool_input:{file_path:$f}}' \
+    | HOME="$PG" bash "$DIR/plan-redteam-gate.sh" | grep -c 'run the plan-redteam skill')
+  [ "$got" = "$1" ] || { echo "FAIL plan reminder for $3 in session $2 (want $1, got $got): $(printf '%s' "$4" | head -n 2)"; FAIL=1; }
+}
+plan 1 s1 orca-move-plan.md "$(printf '1. Add a row to hooks/skill-router.md\n2. Set the window in settings.json')"
+plan 0 s1 orca-move-plan.md "$(printf '1. Add a row to hooks/skill-router.md\n2. Set another window in settings.json')"
+plan 1 s2 orca-move-plan.md "3. Change ~/.claude/skills/demo"
+plan 1 s1 long-plan.md "$(steps 40)"
+plan 1 s1 long-skip-plan.md "$(echo 'red-team: skip - tiny'; steps 40)"
+plan 0 s1 skip-plan.md "$(printf 'red-team: skip - one key\n- set it in settings.json')"
+plan 0 s1 done-plan.md "$(steps 40; printf '## Red team\nno blockers')"
+plan 0 s1 explanation.md "$(steps 40)"
+plan 0 s1 worktree-setup-spec.md "$(echo "1. Read this repo's CLAUDE.md and package.json"; steps 14)"
+# a draft too short to need a review does not use up the reminder
+plan 0 s1 grows-design.md "$(steps 2)"
+plan 1 s1 grows-design.md "$(steps 31)"
+rm -rf "$PG"
 hook 0 no-questions.sh '{"tool_name":"AskUserQuestion","tool_input":{"questions":[]}}'
 hook 0 no-questions.sh '{"hook_event_name":"UserPromptSubmit","prompt":"hi"}'
 # A subagent report quoting "you can ask" arrives as a task-notification prompt: it must not allow questions
