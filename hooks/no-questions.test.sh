@@ -108,12 +108,13 @@ keeps allowed "${RULES%%\[Orca: you have no live work*}Orca: you were just creat
 keeps denied "${SOUL}${MEMORY}${LIVE}don't ask me anything more"
 keeps allowed "${MAIL}Don't ask me again, it is done"
 keeps denied "${RULES}don't ask me anything more"
-# a long paste costs about as much as a short one (it was quadratic: 60 KB took 4 s, 300 KB over a minute)
+# a long paste costs about as much as a short one (it was quadratic: 60 KB took 4 s, 300 KB over a minute).
+# About 0.3 s apart on an idle machine; the 5 s are for a loaded one, as when ci-local.sh runs every suite at once
 LC_ALL=C TIMEFORMAT=%R
 paste() { awk -v n="$1" 'BEGIN { for (i = 0; i < n; i++) printf "a[%d] = [x[%d], y]%s", i, i, i % 9 ? "\n" : "\n\n" }'; }
 ms() { { time nq "${RULES}$1" 2>/dev/null; } 2>&1 | tr -d .,; }  # %R prints 0.123, so without the dot it is milliseconds
 short=$(ms "$(paste 40)") long=$(ms "$(paste 13000)")
-[ "$((10#$long))" -lt "$((10#$short + 1000))" ] || { echo "FAIL a 300 KB prompt takes $long ms, a 1 KB one $short ms"; FAIL=1; }
+[ "$((10#$long))" -lt "$((10#$short + 5000))" ] || { echo "FAIL a 300 KB prompt takes $long ms, a 1 KB one $short ms"; FAIL=1; }
 unset ORCA_USER_DATA_PATH
 want denied "${RULES}grill me on this plan"  # outside Orca nothing is taken out of a prompt
 
